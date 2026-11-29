@@ -71,9 +71,11 @@
     <div class="detail">
       <div class="heading">
         <div class="text">
-          <h1 title={current?.title}>{current?.title ?? (player.track ? "—" : "Nothing Playing...")}</h1>
+          <!-- nothing loaded: the placeholder sits back instead of shouting like a song title -->
+          <h1 class:idle={!player.track} title={current?.title}>{current?.title ?? (player.track ? "—" : "Not playing")}</h1>
+          <!-- idle keeps the line's height with a blank, but names no artist -->
           <button class="link artist" disabled={!current} onclick={() => current && onopen(current, "artists")}>
-            {current?.artist ?? "No artist"}
+            {current?.artist ?? "\u00a0"}
           </button>
           {#if details}
             <button class="link meta" disabled={!current?.album} onclick={() => current && onopen(current, "albums")}>{details}</button>
@@ -210,6 +212,11 @@
   }
   .link:disabled {
     cursor: default;
+  }
+  /* the idle title reads as a placeholder, not a song */
+  h1.idle {
+    color: var(--muted);
+    font-weight: 500;
   }
   .link:hover:not(:disabled) {
     text-decoration: underline;

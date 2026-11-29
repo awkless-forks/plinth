@@ -7,8 +7,8 @@ function send() {
   const current = library.tracks.find((t) => t.path === player.track);
   return emit("popout_state", {
     path: player.track,
-    title: current?.title ?? (player.track ? "—" : "Nothing Playing..."),
-    artist: current?.artist ?? "No artist",
+    title: current?.title ?? (player.track ? "—" : "Not playing"),
+    artist: current?.artist ?? "",
     canPrev: canPrev(),
     canNext: canNext(),
     favorite: isFavorite(player.track),

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { revealItemInDir } from "@tauri-apps/plugin-opener";
   import { dl } from "$lib/downloader.svelte";
 </script>
 
@@ -21,6 +22,14 @@
   <div class="status error" role="alert">
     <span>{dl.error}</span>
     <button onclick={() => (dl.error = null)} aria-label="Dismiss">×</button>
+  </div>
+{/if}
+{#if dl.saved}
+  {@const path = dl.saved.path}
+  <div class="status saved" role="status">
+    <span>Saved to {dl.saved.name}</span>
+    <button class="reveal" onclick={() => revealItemInDir(path)}>Show in Finder</button>
+    <button onclick={() => (dl.saved = null)} aria-label="Dismiss">×</button>
   </div>
 {/if}
 
@@ -49,5 +58,25 @@
     border: none;
     background: none;
     cursor: pointer;
+  }
+  .status.saved {
+    color: var(--muted);
+  }
+  .status.saved span {
+    color: var(--text);
+  }
+  .status.saved button {
+    flex: none;
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  .status.saved .reveal {
+    white-space: nowrap;
+    text-decoration: underline;
+    color: var(--accent);
   }
 </style>

@@ -90,13 +90,14 @@
   <div class="panel" data-tauri-drag-region>
     <div class="info" data-tauri-drag-region>
       <div class="meta">
-        <button class="title" class:fade={overflow} title={song.title} onclick={close} bind:clientWidth={titleW}>
+        <button class="title" class:idle={!song.path} class:fade={overflow} title={song.title} onclick={close} bind:clientWidth={titleW}>
           <span class="marquee" class:scrolling={overflow}>
-            <span bind:clientWidth={textW}>{song.title || "Nothing Playing..."}</span>
+            <span bind:clientWidth={textW}>{song.title || "Not playing"}</span>
             {#if overflow}<span aria-hidden="true">{song.title}</span>{/if}
           </span>
         </button>
-        <button class="artist" onclick={close}>{song.artist || "No artist"}</button>
+        <!-- idle keeps the line's height with a blank, but names no artist -->
+        <button class="artist" onclick={close}>{song.artist || "\u00a0"}</button>
       </div>
     </div>
 
@@ -290,6 +291,11 @@
   }
   .title {
     font-size: 14px;
+    font-weight: 500;
+  }
+  /* the idle title reads as a placeholder, not a song */
+  .title.idle {
+    color: var(--muted);
     font-weight: 500;
   }
   .artist {

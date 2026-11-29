@@ -21,7 +21,6 @@
   --accent: light-dark(#0066cc, #08f); /* Plinth blue; darker on white so text keeps 4.5:1 */
   --primary: light-dark(#111, #f0f0f0); /* the one filled control, made primary by inversion */
   --on-primary: light-dark(#fff, #000);
-  --on-accent: light-dark(#fff, #001a33); /* ink on an --accent fill: white fails on #08f, near-black passes */
   --negative: light-dark(#c4242a, #e5484d);
   --radius-row: 8px;
   --sidebar-w: 220px;

@@ -72,8 +72,10 @@
           {/if}
         </div>
       </button>
-      <!-- idle keeps the line's height with a blank, but names no artist -->
-      <button class="artist cell" disabled={!current} onclick={() => current && onopen(current, "artists")}>{current?.artist ?? "\u00a0"}</button>
+      <!-- idle has no artist line, so "Not playing" centres on the cover -->
+      {#if player.track}
+        <button class="artist cell" disabled={!current} onclick={() => current && onopen(current, "artists")}>{current?.artist ?? "No artist"}</button>
+      {/if}
     </div>
     <button
       class="icon"

@@ -476,7 +476,8 @@
       gap: 12px;
     }
     .search {
-      min-width: 11rem;
+      width: 9.5rem;
+      min-width: 0;
     }
     .top :global(form.yt) {
       min-width: 10rem;

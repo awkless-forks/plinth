@@ -1,9 +1,8 @@
 <script lang="ts">
-  import LinkIcon from "@lucide/svelte/icons/link";
   import { dl, download } from "$lib/downloader.svelte";
 </script>
 
-<!-- its own accent tint and link icon keep this apart from the library search pill beside it -->
+<!-- outlined, where the library search beside it is filled: form keeps the two apart without a second hue -->
 <form
   class="yt"
   onsubmit={(e) => {
@@ -11,10 +10,10 @@
     download();
   }}
 >
-  <LinkIcon size={16} aria-hidden="true" />
+  <span class="label">YouTube</span>
   <input
     type="url"
-    placeholder="YouTube URL"
+    placeholder="Paste a video link"
     aria-label="YouTube URL to strip audio from"
     bind:value={dl.url}
     disabled={dl.running}
@@ -26,20 +25,24 @@
   .yt {
     display: flex;
     align-items: center;
-    flex: 0 1 19rem;
+    flex: 1 1 auto; /* takes whatever the header has left over the search pill */
     gap: 8px;
-    min-width: 10rem;
+    min-width: 16rem;
     height: 36px;
     box-sizing: border-box;
-    padding: 0 4px 0 12px;
-    border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--control));
+    padding: 0 4px 0 14px;
+    border: 1px solid var(--control);
     border-radius: 999px;
-    background: color-mix(in srgb, var(--accent) 8%, var(--ground));
-    color: var(--accent);
+    background: var(--ground);
   }
+  /* the outline is the only thing that changes on focus, so it stays inside the palette */
   .yt:focus-within {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
+    border-color: var(--text);
+  }
+  .label {
+    flex: none;
+    color: var(--text);
+    font-weight: 600;
   }
   .yt input {
     flex: 1;
@@ -49,7 +52,6 @@
     background: none;
     color: var(--text);
   }
-  /* muted, not faint: the placeholder has to read at 13px against the tinted ground in both themes */
   .yt input::placeholder {
     color: var(--muted);
   }
@@ -59,10 +61,14 @@
     padding: 0 12px;
     border: none;
     border-radius: 999px;
-    background: var(--accent);
-    color: var(--on-accent);
+    background: var(--primary);
+    color: var(--on-primary);
     font-weight: 600;
     cursor: pointer;
+  }
+  .yt button:focus-visible {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
   }
   .yt button:disabled {
     opacity: 0.4;

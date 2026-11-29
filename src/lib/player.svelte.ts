@@ -168,7 +168,11 @@ export const canPrev = () => back() !== null;
 export function next(ended = false, send = true) {
   const step = nextStep(player.queue.length, contextLeft(), player.repeat, ended, player.context.length > 0);
   // still playing the same file: nothing moved, so a hand-over has nothing left to do
-  if (step === "same") return void (now && send && start(now));
+  if (step === "same") {
+    staged = null;
+    if (now && send) invoke("play", { path: now }); // no history: it is the same play going round
+    return;
+  }
   if (step === "queue") playQueued(0, send);
   else if (step === "list") playAt(player.at + 1, send);
   else if (step === "wrap") playAt(0, send);
@@ -200,7 +204,10 @@ export function prev() {
     }
   }
   dropUndo(); // the queue moved; an old snapshot would bring it back wrong
-  return start(path);
+  // not start(): going back must not push the track we just left onto the history
+  now = path;
+  staged = null;
+  return invoke("play", { path });
 }
 
 // shuffle mixes every other context track, also the ones already played; the hand-made queue keeps its order

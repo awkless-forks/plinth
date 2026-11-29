@@ -101,15 +101,15 @@
       <div class="nums">
         <label>
           <span>Year</span>
-          <input type="number" inputmode="numeric" min="0" max="9999" bind:value={year} />
+          <input inputmode="numeric" maxlength="4" bind:value={year} />
         </label>
         <label>
           <span>Track #</span>
-          <input type="number" inputmode="numeric" min="0" bind:value={trackNo} />
+          <input inputmode="numeric" maxlength="3" bind:value={trackNo} />
         </label>
         <label>
           <span>Disc</span>
-          <input type="number" inputmode="numeric" min="0" bind:value={disc} />
+          <input inputmode="numeric" maxlength="3" bind:value={disc} />
         </label>
       </div>
 
@@ -166,6 +166,7 @@
     color: var(--muted);
   }
   input {
+    min-width: 0; /* an input's default width would push the narrow number boxes out of the dialog */
     height: 32px;
     padding: 0 10px;
     box-sizing: border-box;
@@ -178,10 +179,10 @@
     border-color: var(--accent);
     outline: none;
   }
-  /* a year and two small numbers share the row */
+  /* a year and two small numbers share the row; text boxes, not number ones, so no spin buttons */
   .nums {
     display: grid;
-    grid-template-columns: 1.4fr 1fr 1fr;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
     gap: 12px;
   }
   .error {

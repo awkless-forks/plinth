@@ -9,6 +9,7 @@
   import ImageIcon from "@lucide/svelte/icons/image";
   import Grip from "@lucide/svelte/icons/grip";
   import X from "@lucide/svelte/icons/x";
+  import Minus from "@lucide/svelte/icons/minus";
   import Maximize2 from "@lucide/svelte/icons/maximize-2";
   import Heart from "@lucide/svelte/icons/heart";
   import Shuffle from "@lucide/svelte/icons/shuffle";
@@ -174,10 +175,11 @@
         <input type="range" aria-label="Volume level" min="0" max="1" step="0.01" value={song.volume} oninput={(e) => emit("popout_volume", +e.currentTarget.value)} />
       {/if}
     </div>
+    <button class="icon small" aria-label="Minimize mini player" data-tip="Minimize" onclick={() => getCurrentWindow().minimize()}><Minus size={14} /></button>
     <button class="icon small" aria-label="Open main window" onclick={close}><Maximize2 size={14} /></button>
-    <button class="icon small" aria-label="Close popout player" onclick={close}><X size={14} /></button>
+    <button class="icon small" aria-label="Close mini player" onclick={close}><X size={14} /></button>
   </div>
-  <button class="icon grip" aria-label="Resize popout player" onpointerdown={() => getCurrentWindow().startResizeDragging("SouthEast")}><Grip size={12} /></button>
+  <button class="icon grip" aria-label="Resize mini player" onpointerdown={() => getCurrentWindow().startResizeDragging("SouthEast")}><Grip size={12} /></button>
 </main>
 
 <style>

@@ -8,7 +8,6 @@
   import Plus from "@lucide/svelte/icons/plus";
   import Search from "@lucide/svelte/icons/search";
   import Folder from "@lucide/svelte/icons/folder";
-  import LinkIcon from "@lucide/svelte/icons/link";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import Sun from "@lucide/svelte/icons/sun";
   import Moon from "@lucide/svelte/icons/moon";
@@ -18,13 +17,13 @@
   import { syncPopout } from "$lib/popout.svelte";
   import { trackMenu } from "$lib/menu";
   import Download from "$lib/Download.svelte";
+  import DownloadStatus from "$lib/DownloadStatus.svelte";
   import PlayerBar from "$lib/PlayerBar.svelte";
   import NowPlaying from "$lib/NowPlaying.svelte";
   import TrackTable from "$lib/TrackTable.svelte";
 
   syncPopout();
 
-  let showURL = $state(false);
   let nowPlaying = $state(false);
   let query = $state("");
   let searchEl = $state<HTMLInputElement>();
@@ -185,8 +184,8 @@
       />
       <kbd>⌘F</kbd>
     </label>
+    <Download />
     <div class="top-actions">
-      <button class="btn" aria-expanded={showURL} onclick={() => (showURL = !showURL)}><LinkIcon size={16} /> Add from URL</button>
       <button class="icon" onclick={toggleTheme} aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}>
         {#if theme === "dark"}<Sun size={16} />{:else}<Moon size={16} />{/if}
       </button>
@@ -226,7 +225,7 @@
     {#if nowPlaying}
       <NowPlaying onback={() => (nowPlaying = false)} onopen={openFromPlayer} />
     {:else}
-    <Download open={showURL} />
+    <DownloadStatus />
 
     {#if !library.folder}
       <div class="title-row">
@@ -404,7 +403,6 @@
   .top {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: 16px;
     padding: 0 var(--pad);
   }
@@ -413,6 +411,7 @@
     align-items: center;
     gap: 8px;
     width: min(100%, 22rem);
+    min-width: 7rem; /* gives way to the URL form before the header can overflow */
     height: 36px;
     padding: 0 8px 0 14px;
     box-sizing: border-box;
@@ -447,6 +446,7 @@
     display: flex;
     align-items: center;
     gap: 16px;
+    margin-left: auto;
     height: 100%;
   }
   /* the library folder is the app's scope, so it stays pinned to the foot of the sidebar */

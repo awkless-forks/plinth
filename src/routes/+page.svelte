@@ -16,11 +16,13 @@
   import { playlists, add, rename, remove, moveTrack, type Playlist } from "$lib/playlists.svelte";
   import { syncPopout } from "$lib/popout.svelte";
   import { trackMenu } from "$lib/menu";
+  import { tagEditor } from "$lib/tagEdit.svelte";
   import Download from "$lib/Download.svelte";
   import DownloadStatus from "$lib/DownloadStatus.svelte";
   import PlayerBar from "$lib/PlayerBar.svelte";
   import NowPlaying from "$lib/NowPlaying.svelte";
   import TrackTable from "$lib/TrackTable.svelte";
+  import TagEditor from "$lib/TagEditor.svelte";
 
   syncPopout();
 
@@ -438,6 +440,11 @@
 
 {#if !nowPlaying}
   <PlayerBar onopen={openFromPlayer} onnowplaying={() => (nowPlaying = true)} />
+{/if}
+
+<!-- right-click a track → Edit tags: the menu sets the track, this renders until Save or Cancel -->
+{#if tagEditor.track}
+  <TagEditor track={tagEditor.track} onclose={() => (tagEditor.track = null)} />
 {/if}
 
 <style>

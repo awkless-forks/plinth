@@ -1,0 +1,205 @@
+<script lang="ts">
+  import { untrack } from "svelte";
+  import { invoke } from "@tauri-apps/api/core";
+  import { library, type Track } from "$lib/library.svelte";
+  import { cleanTitle } from "$lib/tags";
+
+  // rendered only while a track is set, so mounting is opening it
+  let { track, onclose }: { track: Track; onclose: () => void } = $props();
+
+  // the boxes keep text, so a cleared field is "remove"; the numbers are read on save.
+  // untrack: a rescan after a save makes a new track object, and the open editor must not reset to it
+  let title = $state(untrack(() => track.title));
+  let artist = $state(untrack(() => track.artist ?? ""));
+  let album = $state(untrack(() => track.album ?? ""));
+  let albumArtist = $state(untrack(() => track.album_artist ?? ""));
+  let year = $state(untrack(() => track.year?.toString() ?? ""));
+  let trackNo = $state(untrack(() => track.track_no?.toString() ?? ""));
+  let disc = $state(untrack(() => track.disc?.toString() ?? ""));
+  let error = $state<string | null>(null);
+  let saving = $state(false);
+
+  // an unreadable number is no tag, which is also what an empty box means
+  const num = (s: string) => {
+    const n = Number.parseInt(s, 10);
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  };
+
+  function clean() {
+    const done = cleanTitle(title, artist);
+    title = done.title;
+    artist = done.artist;
+  }
+
+  async function save() {
+    if (saving) return;
+    saving = true;
+    error = null;
+    try {
+      const updated = await invoke<Track>("write_tags", {
+        path: track.path,
+        title,
+        artist,
+        album,
+        albumArtist,
+        year: num(year),
+        trackNo: num(trackNo),
+        disc: num(disc),
+      });
+      // in place, so the row updates now instead of on the watcher's rescan
+      library.tracks = library.tracks.map((t) => (t.path === updated.path ? updated : t));
+      onclose();
+    } catch (e) {
+      error = String(e);
+    } finally {
+      saving = false;
+    }
+  }
+</script>
+
+<!-- the scrim keeps a stray click off the list behind it; a click on it itself is a cancel -->
+<div class="scrim" role="presentation" onclick={(e) => e.target === e.currentTarget && onclose()}>
+  <div
+    class="editor"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="tag-editor-title"
+    tabindex="-1"
+    onkeydown={(e) => {
+      if (e.key !== "Escape") return; // every field submits Enter through the form
+      e.preventDefault();
+      e.stopPropagation(); // the window's own Escape keys stay out of this
+      onclose();
+    }}
+  >
+    <form
+      onsubmit={(e) => {
+        e.preventDefault();
+        save();
+      }}
+    >
+      <h2 id="tag-editor-title">Edit tags</h2>
+      <!-- "Song (Official Video)" is a download's title, so the file says which track this is -->
+      <p class="file cell">{track.path.split(/[\\/]/).pop()}</p>
+
+      <label>
+        <span>Title</span>
+        <input bind:value={title} {@attach (el: HTMLInputElement) => el.focus()} />
+      </label>
+      <label>
+        <span>Artist</span>
+        <input bind:value={artist} />
+      </label>
+      <label>
+        <span>Album</span>
+        <input bind:value={album} />
+      </label>
+      <label>
+        <span>Album artist</span>
+        <input bind:value={albumArtist} />
+      </label>
+      <div class="nums">
+        <label>
+          <span>Year</span>
+          <input type="number" inputmode="numeric" min="0" max="9999" bind:value={year} />
+        </label>
+        <label>
+          <span>Track #</span>
+          <input type="number" inputmode="numeric" min="0" bind:value={trackNo} />
+        </label>
+        <label>
+          <span>Disc</span>
+          <input type="number" inputmode="numeric" min="0" bind:value={disc} />
+        </label>
+      </div>
+
+      {#if error}<p class="error" role="alert">{error}</p>{/if}
+
+      <div class="actions">
+        <!-- only fills the boxes: the user still presses Save -->
+        <button type="button" class="btn" onclick={clean} disabled={saving}>Clean up title</button>
+        <span class="gap"></span>
+        <button type="button" class="btn" onclick={onclose} disabled={saving}>Cancel</button>
+        <button type="submit" class="btn primary" disabled={saving}>Save</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<style>
+  /* covers the window so a stray click can't reach the list behind it */
+  .scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    background: light-dark(#0003, #0007);
+  }
+  .editor {
+    box-sizing: border-box;
+    width: min(24rem, 100%);
+    padding: 20px;
+    border-radius: 16px;
+    background: light-dark(#fff, #242424); /* a step above the page, as the queue panel is */
+    box-shadow: 0 12px 32px light-dark(#0002, #0005);
+  }
+  form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  h2 {
+    font-size: 16px;
+  }
+  .file {
+    margin: -8px 0 0;
+    font-size: var(--fs-small);
+    color: var(--faint);
+  }
+  label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: var(--fs-small);
+    color: var(--muted);
+  }
+  input {
+    height: 32px;
+    padding: 0 10px;
+    box-sizing: border-box;
+    border: 1px solid var(--control);
+    border-radius: 6px;
+    background: var(--ground);
+    color: var(--text);
+  }
+  input:focus-visible {
+    border-color: var(--accent);
+    outline: none;
+  }
+  /* a year and two small numbers share the row */
+  .nums {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr 1fr;
+    gap: 12px;
+  }
+  .error {
+    margin: 0;
+    color: var(--negative);
+    font-size: var(--fs-small);
+  }
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 4px;
+  }
+  .gap {
+    flex: 1;
+  }
+  .actions .btn {
+    height: 32px;
+    padding: 0 14px;
+  }
+</style>

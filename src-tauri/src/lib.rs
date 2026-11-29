@@ -82,6 +82,100 @@ fn filename_number(path: &Path) -> Option<u32> {
     (!digits.is_empty() && digits.len() <= 3 && sep).then(|| digits.parse().ok()).flatten()
 }
 
+/// Tag values to write; `None` removes that tag.
+struct Tags {
+    title: Option<String>,
+    artist: Option<String>,
+    album: Option<String>,
+    album_artist: Option<String>,
+    year: Option<u32>,
+    track_no: Option<u32>,
+    disc: Option<u32>,
+}
+
+fn write_tags_at(path: &Path, t: Tags) -> Result<Track, String> {
+    use lofty::{config::WriteOptions, file::AudioFile, prelude::*, tag::{items::Timestamp, Tag}};
+    if !path.is_file() {
+        return Err(format!("No such file: {}", path.display()));
+    }
+    if !is_audio(path) {
+        return Err(format!("Not an audio file: {}", path.display()));
+    }
+    let mut file = lofty::read_from_path(path).map_err(|e| format!("Could not read {}: {e}", path.display()))?;
+    // a file with no tag yet gets one of its own format's; a stray secondary tag is left as it is
+    if file.primary_tag().is_none() {
+        let tag_type = file.primary_tag_type();
+        file.insert_tag(Tag::new(tag_type));
+    }
+    let tag = file.primary_tag_mut().ok_or_else(|| format!("{} cannot hold tags", path.display()))?;
+    match t.title {
+        Some(v) => tag.set_title(v),
+        None => tag.remove_title(),
+    }
+    match t.artist {
+        Some(v) => tag.set_artist(v),
+        None => tag.remove_artist(),
+    }
+    match t.album {
+        Some(v) => tag.set_album(v),
+        None => tag.remove_album(),
+    }
+    // album artist has no accessor, only the item key
+    match t.album_artist {
+        Some(v) => {
+            tag.insert_text(ItemKey::AlbumArtist, v);
+        }
+        None => tag.remove_key(ItemKey::AlbumArtist),
+    }
+    match t.year {
+        Some(y) => tag.set_date(Timestamp {
+            year: u16::try_from(y).map_err(|_| format!("Year {y} is out of range"))?,
+            ..Default::default()
+        }),
+        None => tag.remove_date(),
+    }
+    match t.track_no {
+        Some(n) => tag.set_track(n),
+        None => tag.remove_track(),
+    }
+    match t.disc {
+        Some(n) => tag.set_disk(n),
+        None => tag.remove_disk(),
+    }
+    file.save_to_path(path, WriteOptions::default())
+        .map_err(|e| format!("Could not save {}: {e}", path.display()))?;
+    Ok(read_track(path))
+}
+
+#[tauri::command]
+async fn write_tags(
+    path: String,
+    title: Option<String>,
+    artist: Option<String>,
+    album: Option<String>,
+    album_artist: Option<String>,
+    year: Option<u32>,
+    track_no: Option<u32>,
+    disc: Option<u32>,
+) -> Result<Track, String> {
+    // blank fields read as "remove", so the UI can send its text boxes untouched
+    let own = |s: Option<String>| s.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
+    let tags = Tags {
+        title: own(title),
+        artist: own(artist),
+        album: own(album),
+        album_artist: own(album_artist),
+        year,
+        track_no,
+        disc,
+    };
+    let path = PathBuf::from(path);
+    // writing is disk I/O: keep it off the main thread, like scan_folder
+    tauri::async_runtime::spawn_blocking(move || write_tags_at(&path, tags))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 async fn ensure_binaries(app: &AppHandle) -> Result<PathBuf, String> {
     let base = app.path().app_data_dir().map_err(|e| e.to_string())?;
     let libs_dir = base.join("libs");
@@ -644,6 +738,7 @@ pub fn run() {
             scan_folder,
             cached_tracks,
             cover_art,
+            write_tags,
             play,
             pause,
             resume,
@@ -708,6 +803,58 @@ mod tests {
         assert_eq!((t.title.as_str(), t.artist.as_deref(), t.album.as_deref(), t.track_no),
                    ("Song", Some("Band"), Some("Record"), Some(3)));
         assert!((t.secs - 0.1).abs() < 0.01);
+    }
+
+    #[test]
+    fn writes_tags_round_trip() {
+        use lofty::{config::WriteOptions, prelude::*, tag::{Tag, TagType}};
+        // a copy of reads_tags' minimal WAV, so the write starts from a file that already has tags to replace
+        let mut wav = Vec::new();
+        let data = vec![128u8; 800];
+        wav.extend(b"RIFF");
+        wav.extend((36 + data.len() as u32).to_le_bytes());
+        wav.extend(b"WAVEfmt ");
+        wav.extend(16u32.to_le_bytes());
+        wav.extend([1, 0, 1, 0]);
+        wav.extend(8000u32.to_le_bytes());
+        wav.extend(8000u32.to_le_bytes());
+        wav.extend([1, 0, 8, 0]);
+        wav.extend(b"data");
+        wav.extend((data.len() as u32).to_le_bytes());
+        wav.extend(data);
+        let p = std::env::temp_dir().join("plinth_write_tags_test.wav");
+        std::fs::write(&p, wav).unwrap();
+        let mut tag = Tag::new(TagType::Id3v2);
+        tag.set_title("Old".into());
+        tag.set_artist("Old Band".into());
+        tag.save_to_path(&p, WriteOptions::default()).unwrap();
+
+        let tags = |artist: Option<&str>| Tags {
+            title: Some("New Song".into()),
+            artist: artist.map(Into::into),
+            album: Some("New Record".into()),
+            album_artist: Some("Various".into()),
+            year: Some(2024),
+            track_no: Some(7),
+            disc: Some(2),
+        };
+        let t = write_tags_at(&p, tags(Some("New Band"))).unwrap();
+        assert_eq!(
+            (t.title.as_str(), t.artist.as_deref(), t.album.as_deref(), t.album_artist.as_deref()),
+            ("New Song", Some("New Band"), Some("New Record"), Some("Various"))
+        );
+        assert_eq!((t.year, t.track_no, t.disc), (Some(2024), Some(7), Some(2)));
+        assert_eq!(read_track(&p).title, "New Song"); // it landed in the file, not just the return value
+
+        // None removes: the field reads back empty, the rest stay
+        let t = write_tags_at(&p, tags(None)).unwrap();
+        assert_eq!((t.title.as_str(), t.artist, t.album.as_deref()), ("New Song", None, Some("New Record")));
+
+        // not audio, and not there at all: an error, never a panic
+        let bad = std::env::temp_dir().join("plinth_write_tags_test.txt");
+        std::fs::write(&bad, b"not audio").unwrap();
+        assert!(write_tags_at(&bad, tags(None)).is_err());
+        assert!(write_tags_at(&std::env::temp_dir().join("plinth_write_tags_missing.wav"), tags(None)).is_err());
     }
 
     #[test]

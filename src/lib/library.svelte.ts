@@ -43,6 +43,14 @@ const covers = new Map<string, Promise<string | null>>();
 export const coverOf = (path: string) =>
   covers.get(path) ?? covers.set(path, invoke<string | null>("cover_art", { path })).get(path)!;
 
+// art that only the online look-up has, by path: reactive, so a view already showing the placeholder
+// repaints the moment it lands
+export const fetchedArt = $state({ byPath: {} as Record<string, string> });
+export function setFetchedArt(path: string, url: string) {
+  covers.set(path, Promise.resolve(url));
+  fetchedArt.byPath[path] = url;
+}
+
 const saved = localStorage.getItem("folder");
 if (saved) load(saved);
 

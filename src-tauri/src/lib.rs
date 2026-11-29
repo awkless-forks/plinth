@@ -8,6 +8,7 @@ use souvlaki::{MediaControlEvent, MediaControls, MediaMetadata, MediaPlayback, P
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tokio::{io::{AsyncBufReadExt, AsyncReadExt, BufReader}, process::Command};
 
+mod online;
 mod player;
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
@@ -163,6 +164,56 @@ fn write_tags_at(path: &Path, t: Tags) -> Result<Track, String> {
     file.save_to_path(path, WriteOptions::default())
         .map_err(|e| format!("Could not save {}: {e}", path.display()))?;
     Ok(read_track(path))
+}
+
+/// Adds fetched art and lyrics to the tags, leaving every other field as it is. Front cover replaces
+/// the current front cover only; lyrics prefer the plain text, falling back to the LRC lines.
+fn write_online_at(path: &Path, art: Option<Vec<u8>>, lyrics: Option<online::Lyrics>) -> Result<(), String> {
+    use lofty::{
+        config::WriteOptions,
+        file::AudioFile,
+        picture::{Picture, PictureType},
+        prelude::*,
+        tag::{ItemKey, Tag},
+    };
+    if !path.is_file() {
+        return Err(format!("No such file: {}", path.display()));
+    }
+    if !is_audio(path) {
+        return Err(format!("Not an audio file: {}", path.display()));
+    }
+    let mut file = lofty::read_from_path(path).map_err(|e| format!("Could not read {}: {e}", path.display()))?;
+    if file.primary_tag().is_none() {
+        let tag_type = file.primary_tag_type();
+        file.insert_tag(Tag::new(tag_type));
+    }
+    let tag = file.primary_tag_mut().ok_or_else(|| format!("{} cannot hold tags", path.display()))?;
+    if let Some(bytes) = art {
+        // the frame must say what the bytes are: without a MIME most readers skip the picture
+        let mime = online::image_mime(&bytes);
+        let pic = Picture::unchecked(bytes).pic_type(PictureType::CoverFront).mime_type(mime).build();
+        // a second front cover confuses every reader, so the old one goes
+        let keep: Vec<Picture> = tag
+            .pictures()
+            .iter()
+            .filter(|p| p.pic_type() != PictureType::CoverFront)
+            .cloned()
+            .collect();
+        tag.remove_picture_type(PictureType::CoverFront);
+        tag.push_picture(pic);
+        for p in keep {
+            tag.push_picture(p);
+        }
+    }
+    if let Some(l) = lyrics {
+        if let Some(text) = l.plain.or(l.synced) {
+            // ID3v2 has no field for a synced sheet, only for plain text; UnsyncLyrics is that one
+            let key = if tag.tag_type() == lofty::tag::TagType::Id3v2 { ItemKey::UnsyncLyrics } else { ItemKey::Lyrics };
+            tag.insert_text(key, text);
+        }
+    }
+    file.save_to_path(path, WriteOptions::default())
+        .map_err(|e| format!("Could not save {}: {e}", path.display()))
 }
 
 #[tauri::command]
@@ -469,13 +520,75 @@ fn cached(cache_file: &Path, root: &Path) -> Vec<Track> {
     out
 }
 
-/// Cover as a data URL: embedded picture first, else a cover/folder/front image beside the file.
+/// Cover as a data URL: embedded picture first, else a cover/folder/front image beside the file, else
+/// whatever was fetched online for its album.
 #[tauri::command]
-async fn cover_art(path: String) -> Option<String> {
-    tauri::async_runtime::spawn_blocking(move || find_cover(Path::new(&path)))
-        .await
-        .ok()
-        .flatten()
+async fn cover_art(app: AppHandle, path: String) -> Option<String> {
+    let base = app.path().app_data_dir().ok();
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = Path::new(&path);
+        find_cover(path).or_else(|| online::cached_cover(&base?, &read_track(path)))
+    })
+    .await
+    .ok()
+    .flatten() // offline is the normal case: no art is not an error
+}
+
+/// Lyrics for a track from LRCLIB, cached in app data (a miss included, for a week). Offline is not
+/// an error: the caller gets None and simply shows no lyrics.
+#[tauri::command]
+async fn fetch_lyrics(app: AppHandle, path: String) -> Result<Option<online::Lyrics>, String> {
+    let base = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let t = read_track(Path::new(&path));
+    online::fetch_lyrics(&base, &t).await
+}
+
+/// Album art from the Cover Art Archive, cached per album and returned as a data URL.
+#[tauri::command]
+async fn fetch_cover(app: AppHandle, path: String) -> Result<Option<String>, String> {
+    let base = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let t = read_track(Path::new(&path));
+    online::fetch_cover(&base, &t).await
+}
+
+/// What the online cache holds for the tag editor's "Save into file" button.
+#[derive(serde::Serialize)]
+struct Cached {
+    art: bool,
+    lyrics: bool,
+}
+
+/// What the online cache holds for a track, so the editor only offers "Save into file" when there
+/// is something to save. Reading the cache never touches the network.
+#[tauri::command]
+async fn cached_online(app: AppHandle, path: String) -> Result<Cached, String> {
+    let base = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let path = PathBuf::from(path);
+    tauri::async_runtime::spawn_blocking(move || {
+        let (art, lyrics) = online::cached(&base, &read_track(&path));
+        Cached { art: art.is_some(), lyrics: lyrics.is_some() }
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// Embeds the cached art and lyrics into the file itself. Only ever on an explicit click: fetching
+/// alone never writes a track.
+#[tauri::command]
+async fn save_online_tags(app: AppHandle, path: String) -> Result<Track, String> {
+    let base = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let path = PathBuf::from(path);
+    tauri::async_runtime::spawn_blocking(move || {
+        let t = read_track(&path);
+        let (art, lyrics) = online::cached(&base, &t);
+        if art.is_none() && lyrics.is_none() {
+            return Err("Nothing fetched for this track yet".into());
+        }
+        write_online_at(&path, art, lyrics)?;
+        Ok(read_track(&path))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 fn find_cover(path: &Path) -> Option<String> {
@@ -771,6 +884,10 @@ pub fn run() {
             scan_folder,
             cached_tracks,
             cover_art,
+            fetch_lyrics,
+            fetch_cover,
+            cached_online,
+            save_online_tags,
             write_tags,
             play,
             preload,
@@ -985,6 +1102,60 @@ mod tests {
         std::fs::write(&p, b"not audio").unwrap();
         let t = read_track(&p);
         assert_eq!((t.title.as_str(), t.track_no, t.secs), ("Broke Boi", Some(8), 0.0));
+    }
+
+    #[test]
+    fn writes_online_art_and_lyrics_without_touching_the_rest() {
+        use lofty::{config::WriteOptions, prelude::*, tag::{Tag, TagType}};
+        // the same minimal WAV the tag tests use, already titled
+        let mut wav = Vec::new();
+        let data = vec![128u8; 800];
+        wav.extend(b"RIFF");
+        wav.extend((36 + data.len() as u32).to_le_bytes());
+        wav.extend(b"WAVEfmt ");
+        wav.extend(16u32.to_le_bytes());
+        wav.extend([1, 0, 1, 0]);
+        wav.extend(8000u32.to_le_bytes());
+        wav.extend(8000u32.to_le_bytes());
+        wav.extend([1, 0, 8, 0]);
+        wav.extend(b"data");
+        wav.extend((data.len() as u32).to_le_bytes());
+        wav.extend(data);
+        let p = std::env::temp_dir().join("plinth_write_online_test.wav");
+        std::fs::write(&p, wav).unwrap();
+        let mut tag = Tag::new(TagType::Id3v2);
+        tag.set_title("Song".into());
+        tag.set_artist("Band".into());
+        tag.save_to_path(&p, WriteOptions::default()).unwrap();
+
+        let lyrics = online::Lyrics { synced: Some("[00:01.00]hi".into()), plain: Some("hi\nthere".into()) };
+        // 1x1 JPEG header is enough: the writer only copies the bytes
+        let art = vec![0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10, b'J', b'F', b'I', b'F'];
+        write_online_at(&p, Some(art.clone()), Some(lyrics)).unwrap();
+
+        let t = read_track(&p);
+        assert_eq!((t.title.as_str(), t.artist.as_deref()), ("Song", Some("Band"))); // tags it had survive
+        let f = lofty::read_from_path(&p).unwrap();
+        let tag = f.primary_tag().unwrap();
+        assert_eq!(tag.pictures().len(), 1);
+        assert_eq!(tag.pictures()[0].pic_type(), lofty::picture::PictureType::CoverFront);
+        assert_eq!(tag.pictures()[0].data(), art.as_slice());
+        // plain wins over the LRC lines, and it reads back
+        assert_eq!(tag.get_string(ItemKey::UnsyncLyrics), Some("hi\nthere"));
+
+        // a second save replaces the cover rather than stacking another front one
+        write_online_at(&p, Some(art.clone()), Some(online::Lyrics { synced: Some("[00:02.00]x".into()), plain: None }))
+            .unwrap();
+        let f = lofty::read_from_path(&p).unwrap();
+        assert_eq!(f.primary_tag().unwrap().pictures().len(), 1);
+        // synced-only still lands, as the LRC text
+        assert_eq!(f.primary_tag().unwrap().get_string(ItemKey::UnsyncLyrics), Some("[00:02.00]x"));
+
+        // nothing cached, and not audio: errors, never a panic
+        assert!(write_online_at(&p, None, None).is_ok());
+        let bad = std::env::temp_dir().join("plinth_write_online_test.txt");
+        std::fs::write(&bad, b"not audio").unwrap();
+        assert!(write_online_at(&bad, Some(art), None).is_err());
     }
 
     #[test]

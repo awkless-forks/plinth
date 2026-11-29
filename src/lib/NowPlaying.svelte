@@ -2,9 +2,12 @@
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import Heart from "@lucide/svelte/icons/heart";
   import ImageIcon from "@lucide/svelte/icons/image";
-  import { player, playAt, playQueued, fmt } from "$lib/player.svelte";
-  import { library, coverOf, type Track } from "$lib/library.svelte";
+  import MicVocal from "@lucide/svelte/icons/mic-vocal";
+  import { player, playAt, playQueued, fmt, seek } from "$lib/player.svelte";
+  import { library, coverOf, fetchedArt, type Track } from "$lib/library.svelte";
+  import { ensureCover, lyricsOf, type FetchedLyrics } from "$lib/online.svelte";
   import { isFavorite, toggleFavorite } from "$lib/playlists.svelte";
+  import { lineAt, parseLrc } from "$lib/lrc";
   import SeekBar from "$lib/SeekBar.svelte";
   import Transport from "$lib/Transport.svelte";
   import VolumeControl from "$lib/VolumeControl.svelte";
@@ -46,7 +49,47 @@
   $effect(() => {
     const path = player.track;
     cover = null;
-    if (path) coverOf(path).then((c) => player.track === path && (cover = c)); // ignore if the track changed meanwhile
+    if (!path) return;
+    // ignore if the track changed meanwhile; art found online arrives later and repaints through
+    // fetchedArt instead, so a slow look-up never blanks a cover that is already showing
+    coverOf(path).then((c) => player.track === path && (cover = c));
+  });
+  let shown = $derived(cover ?? (player.track ? (fetchedArt.byPath[player.track] ?? null) : null));
+  // nothing in the file or beside it: ask the album, once per album
+  $effect(() => {
+    if (current && !shown) ensureCover(current);
+  });
+
+  let lyricsOpen = $state(false);
+  let lyrics = $state<FetchedLyrics | null>(null);
+  let loadingLyrics = $state(false);
+  $effect(() => {
+    const path = player.track;
+    const open = lyricsOpen;
+    lyrics = null;
+    loadingLyrics = false;
+    if (!path || !open) return;
+    loadingLyrics = true;
+    // the track moved on or the panel closed: a late answer must not land on another song
+    lyricsOf(path).then((l) => {
+      if (player.track !== path || !lyricsOpen) return;
+      lyrics = l;
+      loadingLyrics = false;
+    });
+  });
+  let lines = $derived(lyrics?.synced ? parseLrc(lyrics.synced) : []);
+  let active = $derived(lines.length ? lineAt(lines, player.pos) : -1);
+
+  // the playing line stays in the middle of the panel; only a change of line scrolls, so a tick of
+  // the same line doesn't restart the glide
+  let linesBox = $state<HTMLElement | null>(null);
+  $effect(() => {
+    if (!linesBox || active < 0) return;
+    const el = linesBox.children[active] as HTMLElement | undefined;
+    if (!el) return;
+    const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // offsetTop is measured from the panel, which is the nearest positioned box
+    linesBox.scrollTo({ top: el.offsetTop - linesBox.clientHeight / 2 + el.clientHeight / 2, behavior: smooth ? "smooth" : "auto" });
   });
 </script>
 
@@ -55,7 +98,7 @@
 <!-- focus lands here, so a keyboard user starts on this screen without a ring on the first button -->
 <!-- this screen is always dark: a tint light enough for light mode washed most covers out to off-white -->
 <div class="backdrop" aria-hidden="true">
-  {#if cover}<img class="glow" src={cover} alt="" />{/if}
+  {#if shown}<img class="glow" src={shown} alt="" />{/if}
 </div>
 
 <section class="now-playing" aria-label="Now Playing" tabindex="-1" {@attach (el: HTMLElement) => el.focus({ preventScroll: true })}>
@@ -63,8 +106,8 @@
 
   <div class="body">
     <div class="art">
-      {#key cover}
-        {#if cover}<img src={cover} alt="" />{:else}<ImageIcon size={72} strokeWidth={1} />{/if}
+      {#key shown}
+        {#if shown}<img src={shown} alt="" />{:else}<ImageIcon size={72} strokeWidth={1} />{/if}
       {/key}
     </div>
 
@@ -96,35 +139,63 @@
               disabled={!player.track}
               onclick={() => player.track && toggleFavorite(player.track)}><Heart size={20} fill={fav ? "currentColor" : "none"} /></button
             >
+            <button
+              class="icon"
+              class:on={lyricsOpen}
+              aria-pressed={lyricsOpen}
+              aria-label="Lyrics"
+              data-tip="Lyrics"
+              disabled={!player.track}
+              onclick={() => (lyricsOpen = !lyricsOpen)}><MicVocal size={20} /></button
+            >
           </div>
           <Transport compact />
           <div class="right"><VolumeControl /></div>
         </div>
       </div>
 
-      <h2>Up next</h2>
-      <div class="list">
-        <!-- keyed by index: the same song can be listed twice -->
-        {#each upNext as item, i (i)}
-          {@const t = byPath.get(item.path)}
-          <button class="row" style:--cols="2.5rem 1fr 3.5rem" onclick={item.go}>
-            <span class="num">{i + 2}</span>
-            <span class="cell id">{t?.title ?? item.path.split(/[\\/]/).pop()}</span>
-            <span class="num">{t?.secs ? fmt(t.secs) : "—"}</span>
-          </button>
+      {#if lyricsOpen}
+      <h2>Lyrics</h2>
+      <!-- the scroller itself is the positioned box, so a line's offsetTop centres against it -->
+      <div class="list lyrics" bind:this={linesBox}>
+        {#if loadingLyrics}
+          <p class="empty">Looking up lyrics…</p>
+        {:else if lines.length}
+          {#each lines as line, i (i)}
+            <button class="line" class:on={i === active} onclick={() => seek(line.time)}>{line.text}</button>
+          {/each}
+        {:else if lyrics?.plain ?? lyrics?.synced}
+          <!-- synced lines that didn't parse still read better than nothing -->
+          <div class="plain">{lyrics.plain ?? lyrics.synced}</div>
         {:else}
-          <p class="empty">Nothing up next.</p>
-        {/each}
+          <p class="empty">No lyrics found.</p>
+        {/if}
       </div>
+      {:else}
+        <h2>Up next</h2>
+        <div class="list">
+          <!-- keyed by index: the same song can be listed twice -->
+          {#each upNext as item, i (i)}
+            {@const t = byPath.get(item.path)}
+            <button class="row" style:--cols="2.5rem 1fr 3.5rem" onclick={item.go}>
+              <span class="num">{i + 2}</span>
+              <span class="cell id">{t?.title ?? item.path.split(/[\\/]/).pop()}</span>
+              <span class="num">{t?.secs ? fmt(t.secs) : "—"}</span>
+            </button>
+          {:else}
+            <p class="empty">Nothing up next.</p>
+          {/each}
+        </div>
+      {/if}
     </div>
   </div>
 </section>
 
 <!-- idle: only the cover, over a blurred copy of itself; the first input wakes it, so a stray click hits nothing -->
 <div class="ambient" class:on={idle} aria-hidden="true">
-  {#if cover}
-    <img class="glow" src={cover} alt="" />
-    <img class="hero" src={cover} alt="" />
+  {#if shown}
+    <img class="glow" src={shown} alt="" />
+    <img class="hero" src={shown} alt="" />
   {:else}
     <ImageIcon size={120} strokeWidth={1} />
   {/if}
@@ -153,7 +224,8 @@
     color: var(--text);
   }
   .back:focus-visible,
-  .link:focus-visible {
+  .link:focus-visible,
+  .line:focus-visible {
     outline: 2px solid var(--accent);
   }
   .body {
@@ -241,6 +313,10 @@
     align-items: center;
     gap: 8px;
   }
+  .left {
+    display: flex;
+    gap: 4px;
+  }
   .right {
     display: flex;
     justify-content: flex-end;
@@ -309,6 +385,35 @@
     overflow: auto;
     padding-bottom: 20px;
   }
+  /* lyrics sit in the same scrolling slot as Up next, so the screen keeps one shape */
+  .lyrics {
+    position: relative; /* a line's offsetTop is then its place in this scroller */
+  }
+  .line {
+    all: unset;
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    cursor: pointer;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 15px;
+    line-height: 1.4;
+    color: var(--faint);
+    transition: color 200ms ease;
+    overflow-wrap: anywhere;
+  }
+  .line:hover {
+    color: var(--muted);
+  }
+  .line.on {
+    color: var(--text);
+    font-weight: 600;
+  }
+  .plain {
+    white-space: pre-wrap;
+    color: var(--muted);
+  }
   /* the default window: the controls row needs the room more than the cover does */
   @media (max-width: 1100px) {
     .art {
@@ -344,7 +449,8 @@
       animation: none;
     }
     .ambient,
-    .hero {
+    .hero,
+    .line {
       transition: none;
     }
   }

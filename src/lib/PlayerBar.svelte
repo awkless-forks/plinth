@@ -5,7 +5,8 @@
   import ListMusic from "@lucide/svelte/icons/list-music";
   import PictureInPicture2 from "@lucide/svelte/icons/picture-in-picture-2";
   import { player, upcoming } from "$lib/player.svelte";
-  import { library, coverOf, type Track } from "$lib/library.svelte";
+  import { library, coverOf, fetchedArt, type Track } from "$lib/library.svelte";
+  import { ensureCover } from "$lib/online.svelte";
   import { isFavorite, toggleFavorite } from "$lib/playlists.svelte";
   import QueuePopover from "$lib/QueuePopover.svelte";
   import SeekBar from "$lib/SeekBar.svelte";
@@ -36,7 +37,15 @@
   $effect(() => {
     const path = player.track;
     cover = null;
-    if (path) coverOf(path).then((c) => player.track === path && (cover = c)); // ignore if the track changed meanwhile
+    if (!path) return;
+    // a cover fetched online lands in fetchedArt later; this must not blank it when it does
+    coverOf(path).then((c) => player.track === path && (cover = c));
+  });
+  let shown = $derived(cover ?? (player.track ? (fetchedArt.byPath[player.track] ?? null) : null));
+  // nothing in the file or beside it: the bar is the one place every track passes through, so it
+  // asks the album rather than leaving the Now Playing screen to do it
+  $effect(() => {
+    if (current && !shown) ensureCover(current);
   });
 </script>
 
@@ -53,7 +62,7 @@
       disabled={!player.track}
       onclick={onnowplaying}
     >
-      {#if cover}<img src={cover} alt="" />{:else}<ImageIcon size={32} strokeWidth={1.25} />{/if}
+      {#if shown}<img src={shown} alt="" />{:else}<ImageIcon size={32} strokeWidth={1.25} />{/if}
     </button>
     <div class="meta">
       <button

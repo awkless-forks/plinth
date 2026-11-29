@@ -18,6 +18,28 @@
   let disc = $state(untrack(() => track.disc?.toString() ?? ""));
   let error = $state<string | null>(null);
   let saving = $state(false);
+  // what the online cache holds for this track; the "Save into file" button appears when it isn't empty
+  let online = $state<{ art: boolean; lyrics: boolean } | null>(null);
+  $effect(() => {
+    invoke<{ art: boolean; lyrics: boolean }>("cached_online", { path: track.path })
+      .then((c) => (online = c.art || c.lyrics ? c : null))
+      .catch(() => (online = null));
+  });
+
+  async function saveOnline() {
+    if (saving) return;
+    saving = true;
+    error = null;
+    try {
+      const updated = await invoke<Track>("save_online_tags", { path: track.path });
+      library.tracks = library.tracks.map((t) => (t.path === updated.path ? updated : t));
+      onclose();
+    } catch (e) {
+      error = String(e);
+    } finally {
+      saving = false;
+    }
+  }
 
   // an unreadable number is no tag, which is also what an empty box means
   const num = (s: string) => {
@@ -115,6 +137,18 @@
 
       {#if error}<p class="error" role="alert">{error}</p>{/if}
 
+      <!-- only what was fetched online, and only on this click: nothing else ever writes a file -->
+      {#if online}
+        <div class="online">
+          <button type="button" class="btn" onclick={saveOnline} disabled={saving}>
+            Save into file
+          </button>
+          <span class="what">
+            {[online.art && "cover", online.lyrics && "lyrics"].filter(Boolean).join(" and ")}
+          </span>
+        </div>
+      {/if}
+
       <div class="actions">
         <!-- only fills the boxes: the user still presses Save -->
         <button type="button" class="btn" onclick={clean} disabled={saving}>Clean up title</button>
@@ -189,6 +223,23 @@
   .error {
     margin: 0;
     color: var(--negative);
+    font-size: var(--fs-small);
+  }
+  /* wraps in a narrow window like the actions row, so the label can't push the dialog wide */
+  .online {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .online .btn {
+    height: 32px;
+    padding: 0 14px;
+  }
+  .what {
+    min-width: 0;
+    color: var(--faint);
     font-size: var(--fs-small);
   }
   /* wraps in a narrow window; the auto margin keeps Cancel and Save at the right on either line */

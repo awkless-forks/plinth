@@ -5,7 +5,7 @@
   import { player, setVolume, toggleMute } from "$lib/player.svelte";
 </script>
 
-<div class="vol">
+<div class="vol" data-tip="Volume (↑ ↓) · Mute (M)" data-tip-end>
   <button class="icon" aria-label={player.volume ? "Mute" : "Unmute"} onclick={toggleMute}>
     {#if !player.volume}<VolumeX size={20} />{:else if player.volume < 0.5}<Volume1 size={20} />{:else}<Volume2 size={20} />{/if}
   </button>

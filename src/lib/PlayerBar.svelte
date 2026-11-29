@@ -65,6 +65,7 @@
       class:on={fav}
       aria-pressed={fav}
       aria-label="Favorite"
+      data-tip={fav ? "Remove from favorites" : "Add to favorites"}
       disabled={!player.track}
       onclick={() => player.track && toggleFavorite(player.track)}><Heart size={20} fill={fav ? "currentColor" : "none"} /></button
     >
@@ -76,9 +77,14 @@
   </div>
 
   <div class="side">
-    <button class="icon" aria-label="Open popout player" onclick={() => invoke("open_popout")}><PictureInPicture2 size={20} /></button>
+    <button class="icon" aria-label="Open popout player" data-tip="Mini player: keep the controls in a small window" onclick={() => invoke("open_popout")}><PictureInPicture2 size={20} /></button>
     <div class="queue-box" bind:this={queueBox}>
-      <button class="btn queue-btn" bind:this={queueBtn} aria-expanded={queueOpen} onclick={() => (queueOpen = !queueOpen)}
+      <button
+        class="btn queue-btn"
+        bind:this={queueBtn}
+        aria-expanded={queueOpen}
+        data-tip={queueOpen ? undefined : "Songs coming up next"}
+        onclick={() => (queueOpen = !queueOpen)}
         ><ListMusic size={18} /> Queue · {upcoming()}</button
       >
       {#if queueOpen}<QueuePopover onclose={closeQueue} />{/if}

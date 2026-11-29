@@ -8,7 +8,7 @@
   import Plus from "@lucide/svelte/icons/plus";
   import Search from "@lucide/svelte/icons/search";
   import Folder from "@lucide/svelte/icons/folder";
-  import LinkIcon from "@lucide/svelte/icons/link";
+  import SquarePlay from "@lucide/svelte/icons/square-play";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import Sun from "@lucide/svelte/icons/sun";
   import Moon from "@lucide/svelte/icons/moon";
@@ -63,6 +63,8 @@
     ["tracks", "Tracks", Music, library.tracks.length],
     ["playlists", "Playlists", ListMusic, playlists.playlists.length],
   ] as const);
+
+  let viewLabel = $derived(nav.find(([v]) => v === view)?.[1] ?? "Tracks");
 
   // playlists store paths; a file that left the library still shows, so row indexes stay right
   let byPath = $derived(new Map(library.tracks.map((t) => [t.path, t])));
@@ -173,7 +175,7 @@
       <Search size={16} aria-hidden="true" />
       <input
         type="search"
-        placeholder="Search library"
+        placeholder="Search your library"
         aria-label="Search the library (⌘F)"
         bind:this={searchEl}
         bind:value={query}
@@ -186,8 +188,21 @@
       <kbd>⌘F</kbd>
     </label>
     <div class="top-actions">
-      <button class="btn" aria-expanded={showURL} onclick={() => (showURL = !showURL)}><LinkIcon size={16} /> Add from URL</button>
-      <button class="icon" onclick={toggleTheme} aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}>
+      <button
+        class="btn yt"
+        aria-expanded={showURL}
+        data-tip={showURL ? undefined : "Download a song's audio from a YouTube link"}
+        data-tip-below
+        onclick={() => (showURL = !showURL)}><SquarePlay size={16} /> Add from YouTube</button
+      >
+      <button
+        class="icon"
+        onclick={toggleTheme}
+        aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+        data-tip={theme === "dark" ? "Light mode" : "Dark mode"}
+        data-tip-below
+        data-tip-end
+      >
         {#if theme === "dark"}<Sun size={16} />{:else}<Moon size={16} />{/if}
       </button>
     </div>
@@ -195,6 +210,7 @@
   {/if}
 
   <nav aria-label="Library">
+    <div class="group first"><span>Browse by</span></div>
     {#each nav as [v, label, Icon, n]}
       <button class="nav lib" class:active={view === v && !pl && !nowPlaying} aria-current={view === v && !pl && !nowPlaying ? "page" : undefined} onclick={() => go(v)}>
         <Icon size={16} />
@@ -218,7 +234,10 @@
     {/if}
     <button class="switcher" onclick={pick} title={library.folder ?? "Choose your music folder"}>
       <Folder size={16} />
-      <span class="cell">{folderName ?? "Choose folder"}</span>
+      <span class="folder">
+        <span class="folder-label">{library.folder ? "Music folder · change" : "Music folder"}</span>
+        <span class="cell">{folderName ?? "Choose music folder"}</span>
+      </span>
     </button>
   </nav>
 
@@ -231,7 +250,7 @@
     {#if !library.folder}
       <div class="title-row">
         <div>
-          <h1>Tracks</h1>
+          <h1>{viewLabel}</h1>
           <p class="meta">No library yet</p>
         </div>
       </div>
@@ -241,8 +260,15 @@
         >
       </div>
       <section class="first-run">
-        <p>Choose the folder your music is in. Plinth reads it and never moves your files.</p>
-        <button class="btn primary" onclick={pick}><Folder size={16} /> Open folder</button>
+        <div>
+          <h2>Build your library</h2>
+          <ol>
+            <li>Choose the folder your music is in. Plinth adds every song in it and never moves your files.</li>
+            <li>Browse your songs by Artists, Albums or Tracks in the sidebar.</li>
+            <li>Add more songs any time with Add from YouTube at the top.</li>
+          </ol>
+        </div>
+        <button class="btn primary" onclick={pick}><Folder size={16} /> Choose music folder</button>
       </section>
     {:else if pl || (sel && sel.kind !== "playlist" && !query)}
       {@const kind = pl ? "playlist" : sel!.kind}
@@ -317,7 +343,9 @@
       <div class="title-row">
         <div>
           <h1>Playlists</h1>
-          <p class="meta">{plural(playlists.playlists.length, "playlist")}</p>
+          <p class="meta">
+            {plural(playlists.playlists.length, "playlist")}{#if playlists.playlists.length}<span class="how">{" • "}Choose a playlist to see its songs</span>{/if}
+          </p>
         </div>
         <button class="btn primary" onclick={newPlaylist}><Plus size={16} /> New playlist</button>
       </div>
@@ -337,7 +365,9 @@
       <div class="title-row">
         <div>
           <h1>Artists</h1>
-          <p class="meta">{plural(artists.length, "artist")}</p>
+          <p class="meta">
+            {plural(artists.length, "artist")}{#if artists.length}<span class="how">{" • "}Choose an artist to see their songs</span>{/if}
+          </p>
         </div>
       </div>
       <div class="row head" style:--cols="1fr 5rem 5rem">
@@ -350,13 +380,15 @@
           <span class="num">{ts.length}</span>
         </button>
       {:else}
-        <p class="empty">No artists found.</p>
+        <p class="empty">No artists found. Songs need an artist tag to show here; the rest are under Tracks.</p>
       {/each}
     {:else}
       <div class="title-row">
         <div>
           <h1>Albums</h1>
-          <p class="meta">{plural(albums.length, "album")}</p>
+          <p class="meta">
+            {plural(albums.length, "album")}{#if albums.length}<span class="how">{" • "}Choose an album to see its songs</span>{/if}
+          </p>
         </div>
       </div>
       <div class="row head" style:--cols="3fr 2fr 3.5rem 4rem 4rem">
@@ -429,7 +461,7 @@
     color: var(--text);
   }
   .search input::placeholder {
-    color: var(--faint);
+    color: var(--muted); /* darker placeholder, easier to read */
   }
   .search:focus-within {
     outline: 2px solid var(--accent);
@@ -442,6 +474,16 @@
     font: inherit;
     font-size: var(--fs-small);
     color: var(--muted);
+  }
+  /* the YouTube button carries YouTube red, the same as the download box it opens */
+  .btn.yt {
+    border-color: var(--yt);
+    color: var(--yt);
+    font-weight: 600;
+  }
+  .btn.yt:hover,
+  .btn.yt[aria-expanded="true"] {
+    background: color-mix(in srgb, var(--yt) 10%, var(--ground));
   }
   .top-actions {
     display: flex;
@@ -462,6 +504,14 @@
   }
   .switcher:hover {
     color: var(--text);
+  }
+  .folder {
+    display: grid;
+    min-width: 0;
+  }
+  .folder-label {
+    font-size: var(--fs-small);
+    color: var(--faint);
   }
   .switcher:focus-visible {
     outline: 2px solid var(--accent);
@@ -526,6 +576,9 @@
     padding: 0 0 0 10px;
     font-size: var(--fs-small);
     color: var(--faint);
+  }
+  .group.first {
+    margin-top: 0;
   }
   .icon.small {
     width: 28px;
@@ -614,8 +667,22 @@
     border: 1px dashed var(--control);
     border-radius: var(--radius-row);
   }
-  .first-run p {
+  .first-run h2 {
+    margin-bottom: 8px;
+    font-size: 15px;
+  }
+  .first-run ol {
     margin: 0;
+    padding-left: 1.4em;
     color: var(--muted);
+  }
+  .first-run li + li {
+    margin-top: 4px;
+  }
+  .first-run .btn {
+    flex: none;
+  }
+  .how {
+    color: var(--faint);
   }
 </style>

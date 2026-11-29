@@ -22,6 +22,8 @@
   --primary: light-dark(#111, #f0f0f0); /* the one filled control, made primary by inversion */
   --on-primary: light-dark(#fff, #000);
   --negative: light-dark(#c4242a, #e5484d);
+  --yt: light-dark(#c4302b, #ff4e45); /* YouTube red: only on the YouTube controls, so they never look like the library search */
+  --on-yt: light-dark(#fff, #000);
   --radius-row: 8px;
   --sidebar-w: 220px;
   --top-h: 64px;
@@ -110,6 +112,58 @@ h3 {
 }
 .btn.danger {
   color: var(--negative);
+}
+
+/* tooltips: what a control does and its shortcut key, shown on hover or keyboard focus.
+   Opens above by default; data-tip-below opens it under the control, data-tip-end lines it up with the right edge */
+[data-tip] {
+  position: relative;
+}
+[data-tip]::before {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  z-index: 20;
+  translate: -50% 4px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: var(--fs-small);
+  font-weight: 400;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition:
+    opacity 0.12s,
+    translate 0.12s;
+}
+[data-tip]:hover::before,
+[data-tip]:focus-visible::before,
+[data-tip]:focus-within::before {
+  opacity: 1;
+  translate: -50% 0;
+  transition-delay: 0.4s;
+}
+/* a greyed-out control would grey its tooltip too, so it shows none until it can be used */
+[data-tip]:disabled::before {
+  display: none;
+}
+[data-tip-below]::before {
+  top: calc(100% + 8px);
+  bottom: auto;
+}
+[data-tip-end]::before {
+  left: auto;
+  right: 0;
+  translate: 0 4px;
+}
+[data-tip-end]:hover::before,
+[data-tip-end]:focus-visible::before,
+[data-tip-end]:focus-within::before {
+  translate: 0 0;
 }
 
 /* list tables, shared by +page.svelte and TrackTable.svelte */

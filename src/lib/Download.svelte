@@ -1,5 +1,6 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
+  import SquarePlay from "@lucide/svelte/icons/square-play";
   import { listen } from "@tauri-apps/api/event";
   import { play } from "$lib/player.svelte";
   import { library, load, type Track } from "$lib/library.svelte";
@@ -43,11 +44,14 @@
       download();
     }}
   >
+    <label class="yt-label" for="yt-url"><SquarePlay size={18} aria-hidden="true" /> YouTube</label>
     <input
+      id="yt-url"
       type="url"
-      placeholder="Paste a YouTube URL"
+      placeholder="Paste a YouTube link (youtube.com/watch?v=…)"
       bind:value={url}
       disabled={downloading}
+      {@attach (el: HTMLInputElement) => el.focus()}
     />
     <button type="submit" disabled={downloading || !url.trim()}>
       {downloading ? "Downloading…" : "Download audio"}
@@ -77,13 +81,29 @@
 {/if}
 
 <style>
+  /* YouTube red marks this as the download box, not the library search above it */
   .download {
     display: flex;
+    align-items: center;
     gap: 8px;
     margin-bottom: 20px;
+    padding: 10px 12px;
+    border: 1px solid var(--yt);
+    border-radius: var(--radius-row);
+    background: color-mix(in srgb, var(--yt) 7%, var(--ground));
+  }
+  .yt-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+    padding-right: 4px;
+    color: var(--yt);
+    font-weight: 600;
   }
   .download input {
     flex: 1;
+    min-width: 0;
     height: 36px;
     box-sizing: border-box;
     padding: 0 14px;
@@ -91,13 +111,20 @@
     border-radius: 999px;
     background: var(--ground);
   }
+  .download input::placeholder {
+    color: var(--muted); /* darker than the default placeholder grey */
+  }
+  .download input:focus-visible {
+    outline: 2px solid var(--yt);
+    outline-offset: 1px;
+  }
   .download button {
     height: 36px;
     padding: 0 16px;
     border: none;
     border-radius: 999px;
-    background: var(--primary);
-    color: var(--on-primary);
+    background: var(--yt);
+    color: var(--on-yt);
     font-weight: 600;
     cursor: pointer;
   }

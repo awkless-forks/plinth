@@ -12,7 +12,7 @@
   }
 </script>
 
-<div class="progress">
+<div class="progress" data-tip="Skip back or ahead 5 seconds (← →)">
   <span class="time">{player.track ? fmt(shownPos) : "—:—"}</span>
   <input
     class="seek"

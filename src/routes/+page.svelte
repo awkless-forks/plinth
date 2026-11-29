@@ -314,7 +314,7 @@
           onmove={(from, to) => moveTrack(id, from, to)}
         />
       {:else}
-        <TrackTable tracks={visible} onmenu={menuFor} />
+        <TrackTable tracks={visible} onmenu={menuFor} trackNumbers={kind === "albums"} />
       {/if}
     {:else if view === "tracks"}
       <div class="title-row">

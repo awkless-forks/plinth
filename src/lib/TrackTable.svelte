@@ -12,11 +12,13 @@
     empty = "No tracks.",
     onmenu,
     onmove,
+    trackNumbers = false,
   }: {
     tracks: Track[];
     empty?: string;
     onmenu?: (t: Track, index: number) => void;
-    onmove?: (from: number, to: number) => void; // set = playlist: ≡ handles, row numbers instead of track numbers
+    onmove?: (from: number, to: number) => void; // set = playlist: ≡ handles, row numbers
+    trackNumbers?: boolean; // set = single album: tag track numbers, else row numbers
   } = $props();
 
   const columns: [string, (t: Track) => string | number | null, boolean][] = [
@@ -77,9 +79,9 @@
       }}
     >
       <span class="num">
-        {#if player.state === "playing" && t.path === player.track}<AudioLines size={14} aria-label="Playing" />{:else}{onmove
-            ? i + 1
-            : (t.track_no ?? i + 1)}{/if}
+        {#if player.state === "playing" && t.path === player.track}<AudioLines size={14} aria-label="Playing" />{:else}{trackNumbers
+            ? (t.track_no ?? i + 1)
+            : i + 1}{/if}
       </span>
       <span class="cell id">{t.title}</span>
       <span class="cell">{t.artist ?? artistOf(t)}</span>

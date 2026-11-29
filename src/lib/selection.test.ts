@@ -1,19 +1,6 @@
 // @ts-expect-error bun's built-in test module; run with `bun test src/lib` (no @types/bun installed)
 import { describe, expect, test } from "bun:test";
-import { fitSel, stepSel } from "./selection";
-
-describe("fitSel", () => {
-  test("nothing selected stays nothing selected", () => {
-    expect(fitSel(-1, 5)).toBe(-1);
-    expect(fitSel(-1, 0)).toBe(-1);
-  });
-  test("a selected row past the end comes back onto the list", () => {
-    expect(fitSel(4, 5)).toBe(4);
-    expect(fitSel(9, 5)).toBe(4);
-    expect(fitSel(0, 5)).toBe(0);
-    expect(fitSel(2, 0)).toBe(-1);
-  });
-});
+import { stepSel } from "./selection";
 
 describe("stepSel", () => {
   test("down and up step one row and stop at the ends", () => {

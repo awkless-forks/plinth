@@ -348,9 +348,10 @@
           empty="This playlist is empty. Right-click a track and choose Add to playlist."
           onmenu={(t, i) => trackMenu(t.path, { from: { id, index: i }, onnew: (nid) => openPlaylist(nid, true) })}
           onmove={(from, to) => moveTrack(id, from, to)}
+          listKey="playlist:{id}"
         />
       {:else}
-        <TrackTable tracks={visible} onmenu={menuFor} albumView={kind === "albums"} />
+        <TrackTable tracks={visible} onmenu={menuFor} albumView={kind === "albums"} listKey="{kind}:{sel?.v}" />
       {/if}
     {:else if view === "tracks"}
       <div class="title-row">
@@ -368,6 +369,7 @@
         tracks={visible}
         empty={query ? "No tracks match. Esc clears the search." : "No audio files found in this folder."}
         onmenu={menuFor}
+        listKey="tracks"
       />
     {:else if view === "playlists"}
       <div class="title-row">

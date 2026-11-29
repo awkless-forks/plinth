@@ -1,9 +1,15 @@
+<script module lang="ts">
+  import { SvelteMap } from "svelte/reactivity";
+  // the selected row of each list, kept across view changes; the path finds it again after a re-sort or rescan
+  const picked = new SvelteMap<string, { i: number; path: string }>();
+</script>
+
 <script lang="ts">
-  import { tick } from "svelte";
+  import { onMount, tick } from "svelte";
   import { player, play, fmt } from "$lib/player.svelte";
   import { artistOf, sortBy, type Track } from "$lib/library.svelte";
   import { reorder } from "$lib/reorder";
-  import { fitSel, stepSel, type StepKey } from "$lib/selection";
+  import { stepSel, type StepKey } from "$lib/selection";
   import AudioLines from "@lucide/svelte/icons/audio-lines";
   import GripVertical from "@lucide/svelte/icons/grip-vertical";
   import ArrowUp from "@lucide/svelte/icons/arrow-up";
@@ -15,8 +21,10 @@
     onmenu,
     onmove,
     albumView = false,
+    listKey,
   }: {
     tracks: Track[];
+    listKey: string; // which list this is, so each keeps its own selected row
     empty?: string;
     onmenu?: (t: Track, index: number) => void;
     onmove?: (from: number, to: number) => void; // set = playlist: ≡ handles, row numbers
@@ -60,17 +68,20 @@
   // skip clicks until the next real pointer press or key press
   let menued = false;
 
-  // the row the keyboard and the pointer last picked; -1 until one is picked, and clamped when the
-  // list shrinks or re-sorts under it
-  let selAt = $state(-1);
-  let selIdx = $derived(fitSel(selAt, shown.length));
+  // the row the keyboard and the pointer last picked; -1 until one is picked or once its track is gone.
+  // index first: a playlist can hold the same path twice
+  let saved = $derived(picked.get(listKey));
+  let selIdx = $derived(!saved ? -1 : shown[saved.i]?.path === saved.path ? saved.i : shown.findIndex((t) => t.path === saved.path));
+  const pick = (i: number) => picked.set(listKey, { i, path: shown[i].path });
+  // coming back to a list: bring its selected row into view
+  onMount(() => rows?.querySelectorAll<HTMLElement>("[data-item]")[selIdx]?.scrollIntoView({ block: "nearest" }));
   let rows = $state<HTMLElement>();
 
   const steps: Record<string, StepKey> = { ArrowUp: "up", ArrowDown: "down", Home: "home", End: "end" };
   function step(key: StepKey) {
     const at = stepSel(selIdx, shown.length, key);
     if (at === selIdx) return;
-    selAt = at;
+    pick(at);
     // rows are plain elements, so the one to reveal is looked up by its place in the list; when the
     // keyboard is already in the table, focus follows the selection so Enter and the ring stay on it
     tick().then(() => {
@@ -134,12 +145,12 @@
       onkeydown={() => (menued = false)}
       onclick={() => {
         if (menued) return;
-        selAt = i;
+        pick(i);
         play(t.path, paths, i);
       }}
       oncontextmenu={(e) => {
         menued = true;
-        selAt = i;
+        pick(i);
         if (!onmenu) return;
         e.preventDefault();
         onmenu(t, i);

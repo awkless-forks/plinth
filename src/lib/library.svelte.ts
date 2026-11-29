@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 
 export type Track = {
@@ -19,10 +20,19 @@ export const library = $state({
 });
 
 export async function load(dir: string) {
+  const switched = library.folder !== dir;
   library.folder = dir;
   localStorage.setItem("folder", dir);
-  library.tracks = await invoke<Track[]>("scan_folder", { path: dir });
+  // the tag cache lists the folder at once; the scan then adds or corrects whatever changed
+  if (switched || !library.tracks.length) {
+    const known = await invoke<Track[]>("cached_tracks", { path: dir });
+    if (library.folder === dir) library.tracks = known;
+  }
+  const scanned = await invoke<Track[]>("scan_folder", { path: dir });
+  if (library.folder === dir) library.tracks = scanned;
 }
+// Rust rescans when the folder changes on disk; the player works off paths, so swapping is enough
+listen<Track[]>("library_changed", (e) => (library.tracks = e.payload));
 export async function pick() {
   const dir = await open({ directory: true });
   if (dir) load(dir);

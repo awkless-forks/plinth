@@ -1,4 +1,9 @@
-use std::{path::{Path, PathBuf}, sync::{mpsc::Sender, Mutex}};
+use std::{path::{Path, PathBuf}, sync::{mpsc::Sender, Mutex}, time::Duration};
+use notify_debouncer_mini::{
+    new_debouncer,
+    notify::{RecommendedWatcher, RecursiveMode},
+    DebounceEventResult, DebouncedEventBatch, Debouncer,
+};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tokio::{io::{AsyncBufReadExt, AsyncReadExt, BufReader}, process::Command};
 
@@ -203,23 +208,73 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
         let path = entry.path();
         if path.is_dir() {
             walk(&path, out);
-        } else if path
-            .extension()
-            .and_then(|e| e.to_str())
-            .is_some_and(|e| AUDIO_EXT.contains(&e.to_ascii_lowercase().as_str()))
-        {
+        } else if is_audio(&path) {
             out.push(path);
         }
     }
 }
 
+fn is_audio(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| AUDIO_EXT.contains(&e.to_ascii_lowercase().as_str()))
+}
+
+/// The one folder watcher, replaced when the library folder changes.
+struct Watch(Mutex<Option<Debouncer<RecommendedWatcher>>>);
+
+// ~1s of quiet, so a file copy or a yt-dlp download rescans once, not per chunk
+const WATCH_DEBOUNCE: Duration = Duration::from_secs(1);
+
+fn watch(app: &AppHandle, root: PathBuf, cache: PathBuf) -> Result<(), String> {
+    let (emit_app, scan_root, scan_cache) = (app.clone(), root.clone(), cache);
+    let mut debouncer = new_debouncer(WATCH_DEBOUNCE, move |res: DebounceEventResult| {
+        // Rescan is the backend saying it dropped events: take it as "something changed"
+        let changed = match &res {
+            Ok(DebouncedEventBatch::Rescan) => true,
+            // a folder event (no extension) means audio moved with it
+            Ok(DebouncedEventBatch::Events(events)) => {
+                events.iter().any(|e| is_audio(&e.path) || e.path.extension().is_none())
+            }
+            _ => false,
+        };
+        if !changed {
+            return;
+        }
+        let (app, root, cache) = (emit_app.clone(), scan_root.clone(), scan_cache.clone());
+        tauri::async_runtime::spawn_blocking(move || {
+            let _ = app.emit("library_changed", scan(&[root], Some(&cache)));
+        });
+    })
+    .map_err(|e| e.to_string())?;
+    debouncer
+        .watcher()
+        .watch(&root, RecursiveMode::Recursive)
+        .map_err(|e| e.to_string())?;
+    *app.state::<Watch>().0.lock().unwrap() = Some(debouncer); // dropping the old one stops it
+    Ok(())
+}
+
 #[tauri::command]
 async fn scan_folder(app: AppHandle, path: String) -> Result<Vec<Track>, String> {
     let base = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    let roots = vec![PathBuf::from(path)];
-    let cache = base.join("tags-v3.json");
+    let (root, cache) = (PathBuf::from(path), base.join("tags-v3.json"));
+    let (scan_root, scan_cache) = (root.clone(), cache.clone());
     // sync commands run on the main thread; tag reads would freeze the UI
-    tauri::async_runtime::spawn_blocking(move || scan(&roots, Some(&cache)))
+    let tracks = tauri::async_runtime::spawn_blocking(move || scan(&[scan_root], Some(&scan_cache)))
+        .await
+        .map_err(|e| e.to_string())?;
+    // no watcher only means no live updates; the scan itself still worked
+    let _ = watch(&app, root, cache);
+    Ok(tracks)
+}
+
+/// What the cache already knows about a folder, read without touching any file: the list shows
+/// at once on launch while the scan re-reads whatever changed.
+#[tauri::command]
+async fn cached_tracks(app: AppHandle, path: String) -> Result<Vec<Track>, String> {
+    let cache = app.path().app_data_dir().map_err(|e| e.to_string())?.join("tags-v3.json");
+    tauri::async_runtime::spawn_blocking(move || cached(&cache, Path::new(&path)))
         .await
         .map_err(|e| e.to_string())
 }
@@ -265,7 +320,13 @@ fn scan(roots: &[PathBuf], cache_file: Option<&Path>) -> Vec<Track> {
         let _ = std::fs::write(f, b);
     }
 
-    out.sort_by_cached_key(|t| {
+    sort_tracks(&mut out);
+    out
+}
+
+/// One order for both the scan and the cache-only read.
+fn sort_tracks(tracks: &mut [Track]) {
+    tracks.sort_by_cached_key(|t| {
         (
             t.album_artist.as_ref().or(t.artist.as_ref()).map(|s| s.to_lowercase()),
             t.album.as_ref().map(|s| s.to_lowercase()),
@@ -274,6 +335,19 @@ fn scan(roots: &[PathBuf], cache_file: Option<&Path>) -> Vec<Track> {
             t.path.to_lowercase(),
         )
     });
+}
+
+fn cached(cache_file: &Path, root: &Path) -> Vec<Track> {
+    let cache: Cache = std::fs::read(cache_file)
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+    let mut out: Vec<Track> = cache
+        .into_values()
+        .map(|(_, t)| t)
+        .filter(|t| Path::new(&t.path).starts_with(root))
+        .collect();
+    sort_tracks(&mut out);
     out
 }
 
@@ -464,6 +538,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             app.manage(Audio(Mutex::new(player::spawn(app.handle().clone()))));
+            app.manage(Watch(Mutex::new(None)));
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -480,6 +555,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             scan_folder,
+            cached_tracks,
             cover_art,
             play,
             pause,
@@ -572,6 +648,25 @@ mod tests {
         scan(&[dir.clone()], Some(&cf));
         let c: Cache = serde_json::from_slice(&std::fs::read(&cf).unwrap()).unwrap();
         assert!(!c.contains_key(&b.to_string_lossy().into_owned()));
+    }
+
+    #[test]
+    fn cached_reads_only_the_given_folder() {
+        let dir = std::env::temp_dir().join("plinth_cached_test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("lib")).unwrap();
+        std::fs::write(dir.join("lib/a.mp3"), b"x").unwrap();
+        std::fs::write(dir.join("b.mp3"), b"y").unwrap();
+        let cf = dir.join("tags.json");
+        assert_eq!(scan(&[dir.clone()], Some(&cf)).len(), 2);
+        // no file reads at all: the cache alone, filtered to the folder, in scan order
+        let got = cached(&cf, &dir.join("lib"));
+        assert_eq!(got.len(), 1);
+        assert!(Path::new(&got[0].path).ends_with("lib/a.mp3"));
+        assert!(got[0].title == "a");
+        // the files can go: the entries still come back
+        std::fs::remove_dir_all(dir.join("lib")).unwrap();
+        assert_eq!(cached(&cf, &dir.join("lib")).len(), 1);
     }
 
     #[test]

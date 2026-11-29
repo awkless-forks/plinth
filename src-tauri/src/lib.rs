@@ -4,6 +4,7 @@ use notify_debouncer_mini::{
     notify::{RecommendedWatcher, RecursiveMode},
     DebounceEventResult, DebouncedEventBatch, Debouncer,
 };
+use souvlaki::{MediaControlEvent, MediaControls, MediaMetadata, MediaPlayback, PlatformConfig};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tokio::{io::{AsyncBufReadExt, AsyncReadExt, BufReader}, process::Command};
 
@@ -531,6 +532,91 @@ async fn open_popout(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// The OS media controls handle: media keys in, now-playing metadata out.
+/// `None` when the platform integration could not start; the app then simply has no media keys.
+struct NowPlaying(Mutex<Option<MediaControls>>);
+
+// Windows hands the controls the window's HWND; everywhere else souvlaki needs nothing.
+#[cfg(target_os = "windows")]
+fn window_handle(app: &AppHandle) -> Option<*mut std::ffi::c_void> {
+    app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map(|h| h.0 as *mut std::ffi::c_void)
+}
+
+#[cfg(not(target_os = "windows"))]
+fn window_handle(_app: &AppHandle) -> Option<*mut std::ffi::c_void> {
+    None
+}
+
+// macOS requires the commands to be registered on the main thread, which is where setup runs.
+fn init_now_playing(app: &AppHandle) -> Option<MediaControls> {
+    let hwnd = window_handle(app);
+    // souvlaki panics without an HWND, so a missing window must skip the whole thing
+    #[cfg(target_os = "windows")]
+    if hwnd.is_none() {
+        eprintln!("OS media controls unavailable: no window handle");
+        return None;
+    }
+    let config = PlatformConfig { display_name: "Plinth", dbus_name: "plinth", hwnd };
+    let mut controls = match MediaControls::new(config) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("OS media controls unavailable: {e}");
+            return None;
+        }
+    };
+    let handle = app.clone();
+    // the queue lives in the frontend, so the keys only name the action
+    if let Err(e) = controls.attach(move |event| {
+        let key = match event {
+            MediaControlEvent::Play => "play",
+            MediaControlEvent::Pause => "pause",
+            MediaControlEvent::Toggle => "toggle",
+            MediaControlEvent::Next => "next",
+            MediaControlEvent::Previous => "prev",
+            _ => return, // seek, volume, shuffle: not wired up
+        };
+        let _ = handle.emit("media_key", key);
+    }) {
+        eprintln!("OS media keys unavailable: {e}");
+        return None;
+    }
+    Some(controls)
+}
+
+/// What Control Center / SMTC / MPRIS show. `None` title means nothing is loaded: hide the widget.
+/// The update is marshalled to the main thread, which is where macOS accepts now-playing info.
+#[tauri::command]
+fn set_now_playing(
+    app: AppHandle,
+    title: Option<String>,
+    artist: Option<String>,
+    album: Option<String>,
+    playing: bool,
+) {
+    // commands run on a worker thread; the controls belong to the main one
+    let main = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let np = main.state::<NowPlaying>();
+        let Ok(mut guard) = np.0.lock() else { return };
+        let Some(controls) = guard.as_mut() else { return };
+        let non_empty = |s: Option<String>| s.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
+        let (title, artist, album) = (non_empty(title), non_empty(artist), non_empty(album));
+        let _ = controls.set_metadata(MediaMetadata {
+            title: title.as_deref(),
+            artist: artist.as_deref(),
+            album: album.as_deref(),
+            cover_url: None, // cover art needs a file URL on MPRIS and a data URL elsewhere; skipped
+            duration: None,
+        });
+        let playback = match (title.is_some(), playing) {
+            (false, _) => MediaPlayback::Stopped,
+            (true, true) => MediaPlayback::Playing { progress: None },
+            (true, false) => MediaPlayback::Paused { progress: None },
+        };
+        let _ = controls.set_playback(playback);
+    });
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -539,6 +625,7 @@ pub fn run() {
         .setup(|app| {
             app.manage(Audio(Mutex::new(player::spawn(app.handle().clone()))));
             app.manage(Watch(Mutex::new(None)));
+            app.manage(NowPlaying(Mutex::new(init_now_playing(app.handle()))));
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -565,7 +652,8 @@ pub fn run() {
             download_audio,
             load_playlists,
             save_playlists,
-            open_popout
+            open_popout,
+            set_now_playing
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { backStep, moveItem, nextStep, shuffleFrom, stepBack, stepUp } from "$lib/queue";
+import { library } from "$lib/library.svelte";
 
 type PlayState = "playing" | "paused" | "stopped";
 
@@ -58,6 +59,39 @@ listen("track_ended", () => {
   player.state = "stopped";
   player.pos = 0;
   next(true);
+});
+
+// hardware media keys, via the OS media controls in Rust; they name the action, the queue stays here.
+// Toggle comes from the play/pause key; Play and Pause are the Control Center / SMTC buttons, so those
+// follow the state instead of flipping it blindly.
+function mediaKey(key: string) {
+  const playing = player.state === "playing";
+  if (key === "next") next();
+  else if (key === "prev") prev();
+  else if (key === "play") {
+    if (!playing) toggle();
+  } else if (key === "pause") {
+    if (playing) toggle();
+  } else toggle();
+}
+listen<string>("media_key", (e) => mediaKey(e.payload));
+
+// the OS now-playing widget (Control Center, SMTC, MPRIS): title, artist, album and play state.
+// `library.tracks` is read too, so tags that finish scanning update the widget.
+$effect.root(() => {
+  $effect(() => {
+    const path = player.track;
+    const playing = player.state === "playing";
+    const t = path ? library.tracks.find((x) => x.path === path) : undefined;
+    // not in the library yet (a download, a file that moved): the filename stands in for the title
+    const title = t?.title ?? (path ? path.split(/[\\/]/).pop()!.replace(/\.[^.]+$/, "") : null);
+    invoke("set_now_playing", {
+      title,
+      artist: t ? t.album_artist ?? t.artist : null, // compilations credit the album artist
+      album: t?.album ?? null,
+      playing,
+    }).catch(() => {}); // no media controls on this platform
+  });
 });
 
 export const playAt = (i: number) => {

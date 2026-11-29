@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { backStep, moveItem, nextStep, shuffleFrom, stepBack, stepUp } from "$lib/queue";
+import { backStep, moveItem, nextStep, nextTrack, shuffleFrom, stepBack, stepUp } from "$lib/queue";
 import { library } from "$lib/library.svelte";
 
 type PlayState = "playing" | "paused" | "stopped";
@@ -28,10 +28,15 @@ const HISTORY = 100; // shortcut: kept in memory only, cleared on restart; persi
 let now: string | null = null; // set at once, before the track_changed event arrives
 let started = 0; // history length when the current list began; before this, previous walks the list instead
 let returned = 0; // how many tracks at the front of the queue got there by previous, not by being queued
-function start(path: string) {
+// the next track, decoded and waiting in the audio thread behind the playing one; see syncPreload
+let staged: ReturnType<typeof nextTrack> = null;
+// `send` is false for a gapless hand-over: the audio thread is already on the track, so only the
+// lists need to move
+function start(path: string, send = true) {
   if (now) player.history = [...player.history, now].slice(-HISTORY);
   now = path;
-  return invoke("play", { path });
+  staged = null; // play empties the audio thread, and a hand-over has just used it up
+  return send ? invoke("play", { path }) : Promise.resolve();
 }
 
 // context before shuffling, restored when shuffle turns off; null once the user reorders it by hand
@@ -52,6 +57,11 @@ function dropUndo() {
 listen<string>("track_changed", (e) => {
   player.track = e.payload;
   player.pos = 0;
+  // the audio thread ran into the staged track on its own, so there is no gap and no track_ended:
+  // move the lists as that next(true) would, only without playing the track again
+  const gapless = staged !== null && e.payload === staged.path;
+  staged = null;
+  if (gapless) next(true, false);
 });
 listen<PlayState>("state_changed", (e) => (player.state = e.payload));
 listen<[number, number]>("position", (e) => ([player.pos, player.duration] = e.payload));
@@ -59,6 +69,22 @@ listen("track_ended", () => {
   player.state = "stopped";
   player.pos = 0;
   next(true);
+});
+
+// gapless: hand the next track to the audio thread shortly before this one ends, so it can run
+// straight into it. Late enough that a change of mind still lands before the hand-over
+const LEAD = 5; // seconds
+function syncPreload() {
+  const near = player.state !== "stopped" && player.duration > 0 && player.duration - player.pos <= LEAD;
+  const want = near ? nextTrack(player, player.repeat) : null;
+  // a new track, or another queue, repeat or shuffle: the staged one is not what plays next now
+  if (staged?.path === want?.path && staged?.step === want?.step) return;
+  staged = want;
+  invoke("preload", { path: want?.path ?? null }).catch(() => {});
+}
+// every position tick, and any change to what comes next
+$effect.root(() => {
+  $effect(() => syncPreload());
 });
 
 // hardware media keys, via the OS media controls in Rust; they name the action, the queue stays here.
@@ -94,10 +120,10 @@ $effect.root(() => {
   });
 });
 
-export const playAt = (i: number) => {
+export const playAt = (i: number, send = true) => {
   player.at = i;
   player.fromQueue = false;
-  return start(player.context[i]);
+  return start(player.context[i], send);
 };
 // play one track (from history) without changing the context or the queue
 export function replay(path: string) {
@@ -105,13 +131,13 @@ export function replay(path: string) {
   return start(path);
 }
 // play queue item k; the items before it are skipped, like clicking ahead in Spotify's queue
-export function playQueued(k: number) {
+export function playQueued(k: number, send = true) {
   const path = player.queue[k];
   player.queue = player.queue.slice(k + 1);
   returned = Math.max(0, returned - k - 1);
   player.fromQueue = true;
   dropUndo(); // the queue moved on; an old snapshot would bring played tracks back
-  return start(path);
+  return start(path, send);
 }
 
 // start a new context; `i` is the clicked row, so a song listed twice plays the right copy.
@@ -138,12 +164,14 @@ export const upcoming = () => player.queue.length + contextLeft();
 const back = () => backStep(player.history.length, started, player.at, player.fromQueue);
 export const canPrev = () => back() !== null;
 
-export function next(ended = false) {
+// `send` is false after a gapless hand-over: the track is already playing, so only the lists move
+export function next(ended = false, send = true) {
   const step = nextStep(player.queue.length, contextLeft(), player.repeat, ended, player.context.length > 0);
-  if (step === "same" && now) invoke("play", { path: now }); // no history: it is the same play going round
-  else if (step === "queue") playQueued(0);
-  else if (step === "list") playAt(player.at + 1);
-  else if (step === "wrap") playAt(0);
+  // still playing the same file: nothing moved, so a hand-over has nothing left to do
+  if (step === "same") return void (now && send && start(now));
+  if (step === "queue") playQueued(0, send);
+  else if (step === "list") playAt(player.at + 1, send);
+  else if (step === "wrap") playAt(0, send);
 }
 export const canNext = () => upcoming() > 0 || (player.repeat === "all" && player.context.length > 0);
 export function cycleRepeat() {
@@ -172,8 +200,7 @@ export function prev() {
     }
   }
   dropUndo(); // the queue moved; an old snapshot would bring it back wrong
-  now = path;
-  return invoke("play", { path });
+  return start(path);
 }
 
 // shuffle mixes every other context track, also the ones already played; the hand-made queue keeps its order

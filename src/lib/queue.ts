@@ -59,6 +59,20 @@ export function backStep(history: number, started: number, at: number, fromQueue
   return history ? "history" : null;
 }
 
+// the track that plays next, without moving anything: the path a gapless preload should decode, and
+// how the lists reach it. Repeat one loops `track`, the one playing
+export function nextTrack(
+  { context, at, queue, track }: { context: string[]; at: number; queue: string[]; track: string | null },
+  repeat: "off" | "all" | "one",
+) {
+  const step = nextStep(queue.length, Math.max(context.length - at - 1, 0), repeat, true, context.length > 0);
+  if (step === "queue") return { step, path: queue[0] };
+  if (step === "list") return { step, path: context[at + 1] };
+  if (step === "wrap") return { step, path: context[0] };
+  if (step === "same" && track) return { step, path: track };
+  return null;
+}
+
 // previous moves up the list: queued tracks stepped back over (`returned`, at the front of the queue)
 // join the list where they played, so going forward again keeps the order they were heard in
 export function stepUp<T>({ context, at, queue }: { context: T[]; at: number; queue: T[] }, returned: number) {

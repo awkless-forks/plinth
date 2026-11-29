@@ -534,6 +534,12 @@ fn play(path: String, a: State<Audio>) {
     send(&a, player::Cmd::Play(path))
 }
 
+// queue the next track behind the playing one so it starts with no gap; no path just cancels
+#[tauri::command]
+fn preload(path: Option<String>, a: State<Audio>) {
+    send(&a, player::Cmd::Preload(path))
+}
+
 #[tauri::command]
 fn pause(a: State<Audio>) {
     send(&a, player::Cmd::Pause)
@@ -740,6 +746,7 @@ pub fn run() {
             cover_art,
             write_tags,
             play,
+            preload,
             pause,
             resume,
             seek,

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import LinkIcon from "@lucide/svelte/icons/link";
   import { dl, download } from "$lib/downloader.svelte";
 </script>
 
@@ -10,7 +11,7 @@
     download();
   }}
 >
-  <span class="label">YouTube</span>
+  <LinkIcon size={16} aria-hidden="true" />
   <input
     type="url"
     placeholder="Paste a video link"
@@ -39,10 +40,9 @@
   .yt:focus-within {
     border-color: var(--text);
   }
-  .label {
+  .yt :global(svg) {
     flex: none;
     color: var(--text);
-    font-weight: 600;
   }
   .yt input {
     flex: 1;

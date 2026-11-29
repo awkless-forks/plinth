@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import X from "@lucide/svelte/icons/x";
-  import { FIELDS, NUM_OPS, SORTS, TEXT_OPS, isNumField, newRule, type Field, type Rule, type SmartRules } from "$lib/smart";
+  import { ADDED_OPS, FIELDS, NUM_OPS, SORTS, TEXT_OPS, isAddedField, isNumField, newRule, type Field, type Rule, type SmartRules } from "$lib/smart";
 
   // rendered only while open, so mounting is opening it; `rules` is undefined for a new playlist
   let {
@@ -19,7 +19,8 @@
   let limit = $state(untrack(() => initial?.limit?.toString()) ?? "");
   let sort = $state(untrack(() => initial?.sort) ?? "");
 
-  const opsFor = (field: Field) => (field === "favorite" ? (["is", "is not"] as const) : isNumField(field) ? NUM_OPS : TEXT_OPS);
+  const opsFor = (field: Field) =>
+    field === "favorite" ? (["is", "is not"] as const) : isAddedField(field) ? ADDED_OPS : isNumField(field) ? NUM_OPS : TEXT_OPS;
   // a field's own operators: a number can't "contain", and the old choice goes
   function setField(rule: Rule, field: Field) {
     rule.field = field;
@@ -33,6 +34,12 @@
     const n = Number.parseInt(limit, 10);
     return Number.isFinite(n) && n > 0 ? n : undefined;
   };
+  // the usual "what did I just get" playlist in one click: last 30 days, newest first, 100 songs
+  function recentlyAdded() {
+    rows = [{ field: "added", op: "in the last", value: "30" }];
+    sort = "added";
+    limit = "100";
+  }
   function save() {
     const trimmed = name.trim();
     if (!trimmed) return;
@@ -97,6 +104,12 @@
             </select>
             {#if rule.field === "favorite"}
               <span class="note">hearted in Favorites</span>
+            {:else if rule.field === "added"}
+              {#if rule.op === "in the last"}
+                <input inputmode="numeric" placeholder="days" bind:value={rule.value} aria-label="Days" />
+              {:else}
+                <input type="date" bind:value={rule.value} aria-label="Date" />
+              {/if}
             {:else if rule.op === "between"}
               <div class="vals">
                 <input inputmode="numeric" placeholder="from" bind:value={rule.value} aria-label="From" />
@@ -111,8 +124,9 @@
           </div>
         {/each}
       </div>
-      <div>
+      <div class="addrow">
         <button type="button" class="btn" onclick={() => rows.push(newRule())}>+ Add rule</button>
+        <button type="button" class="btn" onclick={recentlyAdded}>Recently added</button>
       </div>
 
       <div class="extras">
@@ -230,6 +244,12 @@
   .note {
     font-size: var(--fs-small);
     color: var(--faint);
+  }
+  /* the add buttons wrap together when the dialog is narrow */
+  .addrow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
   }
   .extras {
     display: grid;

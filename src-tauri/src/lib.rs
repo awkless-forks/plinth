@@ -21,9 +21,26 @@ struct Track {
     disc: Option<u32>,
     year: Option<u32>,
     secs: f64,
+    // unix seconds of the file's creation time; `default` so a cache file from before this field
+    // still loads, and its entries pick the value up on the next scan
+    #[serde(default)]
+    added: u64,
+}
+
+/// A file's creation time in unix seconds, its mtime where the OS keeps no birth time, else 0.
+fn added_at(m: Option<&std::fs::Metadata>) -> u64 {
+    m.and_then(|m| m.created().or_else(|_| m.modified()).ok())
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_secs())
 }
 
 fn read_track(path: &Path) -> Track {
+    let meta = std::fs::metadata(path).ok();
+    read_track_with(path, meta.as_ref())
+}
+
+/// `meta` is the file's metadata when the caller already read it, so the added date costs no second stat
+fn read_track_with(path: &Path, meta: Option<&std::fs::Metadata>) -> Track {
     use lofty::{prelude::*, tag::ItemKey};
     let stem = path.file_stem().map_or(String::new(), |s| s.to_string_lossy().into_owned());
     let mut t = Track {
@@ -36,6 +53,7 @@ fn read_track(path: &Path) -> Track {
         disc: None,
         year: None,
         secs: 0.0,
+        added: added_at(meta),
     };
     // Truncated/mislabeled audio fails the strict read but its tags are often intact: retry without
     // parsing audio properties (duration stays 0). Still unreadable: keep it listed by filename.
@@ -377,14 +395,16 @@ async fn cached_tracks(app: AppHandle, path: String) -> Result<Vec<Track>, Strin
 /// Cache entry is valid while the file's mtime and size are unchanged.
 type Cache = std::collections::HashMap<String, ((u64, u64), Track)>;
 
-fn stamp(p: &Path) -> (u64, u64) {
+/// The file's metadata and the cache stamp (mtime, size) read from it in one go.
+fn stamp(p: &Path) -> (Option<std::fs::Metadata>, (u64, u64)) {
     let m = std::fs::metadata(p).ok();
     let mtime = m
         .as_ref()
         .and_then(|m| m.modified().ok())
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map_or(0, |d| d.as_secs());
-    (mtime, m.map_or(0, |m| m.len()))
+    let size = m.as_ref().map_or(0, |m| m.len());
+    (m, (mtime, size))
 }
 
 fn scan(roots: &[PathBuf], cache_file: Option<&Path>) -> Vec<Track> {
@@ -403,11 +423,14 @@ fn scan(roots: &[PathBuf], cache_file: Option<&Path>) -> Vec<Track> {
     let mut out = Vec::with_capacity(files.len());
     for p in &files {
         let key = p.to_string_lossy().into_owned();
-        let st = stamp(p);
-        let t = match old.get(&key) {
+        let (meta, st) = stamp(p);
+        let mut t = match old.get(&key) {
             Some((s, t)) if *s == st => t.clone(),
-            _ => read_track(p),
+            _ => read_track_with(p, meta.as_ref()),
         };
+        // set on every scan, cache hit or not: entries written before this field existed get a real
+        // value here, and a file moved into the folder keeps its own creation time
+        t.added = added_at(meta.as_ref());
         fresh.insert(key, (st, t.clone())); // only seen files survive: deleted ones are pruned
         out.push(t);
     }
@@ -880,12 +903,17 @@ mod tests {
         // seed a poisoned entry for a.mp3: if the cache is used, the fake title survives
         let mut seeded = scan(&[dir.clone()], Some(&cf));
         assert_eq!(seeded.len(), 2);
+        // a real file's added date is its creation time, so it is never 0
+        assert!(seeded.iter().all(|t| t.added > 0));
         let mut c: Cache = serde_json::from_slice(&std::fs::read(&cf).unwrap()).unwrap();
         let key = a.to_string_lossy().into_owned();
         c.get_mut(&key).unwrap().1.title = "cached".into();
+        // an old cache file has no `added` key, so its entries load as 0; the scan fills them anyway
+        c.get_mut(&key).unwrap().1.added = 0;
         std::fs::write(&cf, serde_json::to_vec(&c).unwrap()).unwrap();
         seeded = scan(&[dir.clone()], Some(&cf));
         assert!(seeded.iter().any(|t| t.title == "cached"));
+        assert!(seeded.iter().all(|t| t.added > 0));
         // changing the file invalidates its entry
         std::fs::write(&a, b"longer content").unwrap();
         assert!(scan(&[dir.clone()], Some(&cf)).iter().all(|t| t.title != "cached"));

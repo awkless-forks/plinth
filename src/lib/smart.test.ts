@@ -12,6 +12,7 @@ const t = (title: string, extra: Partial<Parameters<typeof smartTracks>[1][numbe
   disc: null,
   year: null as number | null,
   secs: 0,
+  added: 0,
   ...extra,
 });
 
@@ -81,6 +82,37 @@ describe("number rules", () => {
   test("a track missing the tag matches no number rule", () => {
     expect(titles(smartTracks(rules([rule("year", "at least", "0")]), lib))).not.toContain("Untagged");
     expect(titles(smartTracks(rules([rule("duration", "at least", "0")]), lib))).not.toContain("Untagged"); // secs 0 is unread
+  });
+});
+
+describe("added rules", () => {
+  // a fixed now, and dates well clear of midnight, so the boxes read the same in every timezone
+  const NOW = Date.UTC(2026, 0, 15, 12) / 1000;
+  const daysAgo = (n: number) => Math.floor(NOW - n * 86_400);
+  const dated = [
+    t("Fresh", { added: daysAgo(1) }),
+    t("LastMonth", { added: daysAgo(20) }),
+    t("Old", { added: daysAgo(200) }),
+    t("Dateless"), // added 0: a file the backend could not date
+  ];
+  const got = (rs: Rule[], more: Partial<SmartRules> = {}) => titles(smartTracks(rules(rs, more), dated, undefined, NOW));
+
+  test("in the last counts days back from now", () => {
+    expect(got([rule("added", "in the last", "30")])).toEqual(["Fresh", "LastMonth"]);
+    expect(got([rule("added", "in the last", "365")])).toEqual(["Fresh", "LastMonth", "Old"]);
+  });
+  test("before and after compare against the day named", () => {
+    expect(got([rule("added", "before", "2026-01-01")])).toEqual(["LastMonth", "Old"]);
+    expect(got([rule("added", "after", "2026-01-01")])).toEqual(["Fresh"]);
+  });
+  test("an empty box filters nothing out, and an undated track matches no added rule", () => {
+    expect(got([rule("added", "in the last", "")])).toEqual(["Fresh", "LastMonth", "Old"]);
+    expect(got([rule("added", "before", "")])).toEqual(["Fresh", "LastMonth", "Old"]);
+    expect(got([rule("added", "after", "2000-01-01")])).not.toContain("Dateless");
+  });
+  test("sort added is newest first, undated last", () => {
+    expect(got([], { sort: "added" })).toEqual(["Fresh", "LastMonth", "Old", "Dateless"]);
+    expect(got([], { sort: "added", limit: 2 })).toEqual(["Fresh", "LastMonth"]);
   });
 });
 

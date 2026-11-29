@@ -12,6 +12,7 @@ export type Track = {
   disc: number | null;
   year: number | null;
   secs: number;
+  added: number; // unix seconds the file was added to disk; 0 = unknown
 };
 
 export const library = $state({

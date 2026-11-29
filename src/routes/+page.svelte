@@ -80,6 +80,7 @@
     disc: null,
     year: null,
     secs: 0,
+    added: 0,
   });
   // a smart playlist has no stored tracks: its rules run over the library each time it is shown
   const tracksOf = (p: Playlist) =>

@@ -93,6 +93,8 @@
 
   // the open artist, album or playlist: its tracks
   let headTracks = $derived(pl ? plTracks : sel && !query ? visible : []);
+  // a track list is on screen: TrackTable takes ↑/↓ there, so the player's plain-key volume steps stand down
+  let listShown = $derived(!nowPlaying && !!library.folder && (!!pl || (!!sel && !query) || view === "tracks"));
 
   function go(v: View) {
     nowPlaying = false;
@@ -138,14 +140,27 @@
     " ": toggle,
     ArrowLeft: () => seek(player.pos - 5),
     ArrowRight: () => seek(player.pos + 5),
-    ArrowUp: () => setVolume(Math.min(1, player.volume + 0.05)),
-    ArrowDown: () => setVolume(Math.max(0, player.volume - 0.05)),
     n: () => next(),
     p: prev,
     m: toggleMute,
     s: toggleShuffle,
     r: cycleRepeat,
   };
+  // volume steps: they keep plain ↑/↓ only where no track list is on screen, since the list takes those
+  // keys there; Shift+↑/↓ is volume everywhere
+  const volume: Record<string, () => void> = {
+    ArrowUp: () => setVolume(Math.min(1, player.volume + 0.05)),
+    ArrowDown: () => setVolume(Math.max(0, player.volume - 0.05)),
+  };
+  const playerKey = (e: KeyboardEvent) => {
+    // a track list takes plain ↑/↓ wherever one is on screen, so the volume steps move to Shift there;
+    // every other key keeps Shift as it always had it
+    if (e.key === "ArrowUp" || e.key === "ArrowDown") return listShown && !e.shiftKey ? undefined : volume[e.key];
+    return keys[e.key];
+  };
+  // ⌘/Ctrl+1..5 open the library views and Now Playing; the sidebar rows show their key on hover
+  const views: Record<string, View | "now"> = { "1": "tracks", "2": "albums", "3": "artists", "4": "playlists", "5": "now" };
+  const viewKey = (v: View) => `⌘${Object.keys(views).find((k) => views[k] === v)}`;
   const openFromPlayer = (t: Track, kind: "albums" | "artists") => {
     const key = kind === "albums" ? albumKey(t) : artistOf(t);
     if (!key) return;
@@ -161,8 +176,16 @@
       tick().then(() => searchEl?.focus()); // Now Playing has no search box until it closes
       return;
     }
+    // ⌘/Ctrl+1..5 open a view; still typing into a field means the number is text, not a shortcut
+    const to = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey ? views[e.key] : undefined;
+    if (to && (e.target as HTMLElement).tagName !== "INPUT") {
+      e.preventDefault();
+      if (to === "now") nowPlaying = true;
+      else go(to);
+      return;
+    }
     if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).tagName === "INPUT") return; // leave ⌘M, ⌘R and the like to the system
-    const fn = keys[e.key];
+    const fn = playerKey(e);
     if (fn) {
       e.preventDefault();
       fn();
@@ -209,7 +232,13 @@
 
   <nav aria-label="Library">
     {#each nav as [v, label, Icon, n]}
-      <button class="nav lib" class:active={view === v && !pl && !nowPlaying} aria-current={view === v && !pl && !nowPlaying ? "page" : undefined} onclick={() => go(v)}>
+      <button
+        class="nav lib"
+        class:active={view === v && !pl && !nowPlaying}
+        aria-current={view === v && !pl && !nowPlaying ? "page" : undefined}
+        data-tip={`${label} (${viewKey(v)})`}
+        onclick={() => go(v)}
+      >
         <Icon size={16} />
         <span>{label}</span>
         <span class="num count">{n}</span>

@@ -1,7 +1,9 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { player, play, fmt } from "$lib/player.svelte";
   import { artistOf, sortBy, type Track } from "$lib/library.svelte";
   import { reorder } from "$lib/reorder";
+  import { fitSel, stepSel, type StepKey } from "$lib/selection";
   import AudioLines from "@lucide/svelte/icons/audio-lines";
   import GripVertical from "@lucide/svelte/icons/grip-vertical";
   import ArrowUp from "@lucide/svelte/icons/arrow-up";
@@ -57,7 +59,45 @@
   // a right-click (or ctrl-click) can also fire a click, which played the song;
   // skip clicks until the next real pointer press or key press
   let menued = false;
+
+  // the row the keyboard and the pointer last picked; -1 until one is picked, and clamped when the
+  // list shrinks or re-sorts under it
+  let selAt = $state(-1);
+  let selIdx = $derived(fitSel(selAt, shown.length));
+  let rows = $state<HTMLElement>();
+
+  const steps: Record<string, StepKey> = { ArrowUp: "up", ArrowDown: "down", Home: "home", End: "end" };
+  function step(key: StepKey) {
+    const at = stepSel(selIdx, shown.length, key);
+    if (at === selIdx) return;
+    selAt = at;
+    // rows are plain elements, so the one to reveal is looked up by its place in the list; when the
+    // keyboard is already in the table, focus follows the selection so Enter and the ring stay on it
+    tick().then(() => {
+      const row = rows?.querySelectorAll<HTMLElement>("[data-item]")[at];
+      row?.scrollIntoView({ block: "nearest" });
+      if (rows?.contains(document.activeElement)) row?.querySelector<HTMLElement>("button.row")?.focus({ preventScroll: true });
+    });
+  }
+  // window-level like the player's own keys: ←/→ seek and Shift+↑/↓ set volume, so plain ↑/↓ walk the list
+  function onkey(e: KeyboardEvent) {
+    const el = e.target as HTMLElement;
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return; // ⌘F, Shift+↑/↓ volume, Alt+↑/↓ reorder
+    if (el.tagName === "INPUT" || el.isContentEditable) return; // typing a search or a playlist name
+    const key = steps[e.key];
+    if (key) {
+      e.preventDefault();
+      step(key);
+    } else if (e.key === "Enter" && shown[selIdx] && (el === document.body || (!!rows?.contains(el) && el.tagName !== "BUTTON"))) {
+      // Enter plays the selected row when no control holds the focus (the usual case) or only the list
+      // itself does; a focused row or sort header keeps its own Enter, as does any button elsewhere
+      e.preventDefault();
+      play(shown[selIdx].path, paths, selIdx);
+    }
+  }
 </script>
+
+<svelte:window onkeydown={onkey} />
 
 <div class="row head" class:handles={onmove} style:--cols={albumView ? albumCols : null}>
   <span class="num">#</span>
@@ -75,8 +115,9 @@
   {/each}
 </div>
 <!-- keyed by index: a playlist can hold the same path twice -->
+<div class="items" role="listbox" aria-label="Tracks" bind:this={rows}>
 {#each shown as t, i (onmove ? i : t.path)}
-  <div class="item" data-item>
+  <div class="item" role="presentation" data-item>
     {#if onmove}
       <button class="handle" aria-label="Move {t.title} (Alt+Up/Down)" use:reorder={{ index: i, count: tracks.length, onmove }}
         ><GripVertical size={16} /></button
@@ -85,12 +126,20 @@
     <button
       class="row"
       class:active={t.path === player.track}
+      class:sel={i === selIdx}
+      role="option"
+      aria-selected={i === selIdx}
       style:--cols={albumView ? albumCols : null}
       onpointerdown={(e) => (menued = e.button !== 0 || e.ctrlKey)}
       onkeydown={() => (menued = false)}
-      onclick={() => !menued && play(t.path, paths, i)}
+      onclick={() => {
+        if (menued) return;
+        selAt = i;
+        play(t.path, paths, i);
+      }}
       oncontextmenu={(e) => {
         menued = true;
+        selAt = i;
         if (!onmenu) return;
         e.preventDefault();
         onmenu(t, i);
@@ -109,6 +158,7 @@
 {:else}
   <p class="empty">{empty}</p>
 {/each}
+</div>
 
 <style>
   .sort {
@@ -129,6 +179,16 @@
   }
   .sort:focus-visible {
     outline: 2px solid var(--accent);
+  }
+  /* the keyboard's row: a lifted plate, so it reads apart from the hover tint */
+  .items .row.sel,
+  .items .row.sel:hover {
+    background: var(--raised);
+    box-shadow: inset 0 0 0 1px var(--control);
+  }
+  /* selected and playing at once: the blue tint sits on the lifted plate */
+  .items .row.sel.active {
+    background: color-mix(in srgb, var(--accent) 14%, var(--raised));
   }
   .item {
     display: flex;

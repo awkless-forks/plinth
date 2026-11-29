@@ -78,6 +78,13 @@
   });
   const tracksOf = (p: Playlist) => p.tracks.map((path) => byPath.get(path) ?? missing(path));
   const totalSecs = (ts: Track[]) => ts.reduce((s, t) => s + t.secs, 0);
+  // totals read as durations once they pass an hour: "30:55" for a short one, "2 h 10 min" for a library
+  const long = (secs: number) => {
+    if (secs < 3600) return fmt(secs);
+    const h = Math.floor(secs / 3600);
+    const m = Math.floor((secs % 3600) / 60);
+    return m ? `${h} h ${m} min` : `${h} h`;
+  };
   const albumCount = (ts: Track[]) => new Set(ts.map(albumKey).filter(Boolean)).size;
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
   let pl = $derived(sel?.kind === "playlist" ? playlists.playlists.find((p) => p.id === sel!.v) : undefined);
@@ -295,7 +302,7 @@
           <p class="meta">
             {#if kind === "albums"}{sel!.v.split("\0")[0]} •{/if}
             {#if kind === "artists"}{plural(albumCount(headTracks), "album")} •{/if}
-            {plural(headTracks.length, "track")} • {fmt(totalSecs(headTracks))}
+            {plural(headTracks.length, "track")} • {long(totalSecs(headTracks))}
           </p>
         </div>
         <div class="actions">
@@ -323,7 +330,7 @@
           <p class="meta">
             {query
               ? `${visible.length} of ${plural(library.tracks.length, "track")} match “${query}”`
-              : `${plural(albums.length, "album")} • ${plural(library.tracks.length, "track")} • ${fmt(totalSecs(library.tracks))}`}
+              : `${plural(albums.length, "album")} • ${plural(library.tracks.length, "track")} • ${long(totalSecs(library.tracks))}`}
           </p>
         </div>
         <button class="btn primary" onclick={() => playAll(visible)} disabled={!visible.length}>Play</button>
@@ -348,7 +355,7 @@
         <button class="row" style:--cols="1fr 5rem 5rem" onclick={() => openPlaylist(p.id)}>
           <span class="cell id">{p.name}</span>
           <span class="num">{p.tracks.length}</span>
-          <span class="num">{fmt(totalSecs(tracksOf(p)))}</span>
+          <span class="num">{long(totalSecs(tracksOf(p)))}</span>
         </button>
       {:else}
         <p class="empty">No playlists yet. Make one with New playlist, or right-click a track.</p>
@@ -463,6 +470,21 @@
     font-size: var(--fs-small);
     color: var(--muted);
   }
+  /* narrow windows: search, URL form and theme button share one row, so each gives up room instead of clipping */
+  @media (max-width: 900px) {
+    .top {
+      gap: 12px;
+    }
+    .search {
+      min-width: 11rem;
+    }
+    .top :global(form.yt) {
+      min-width: 10rem;
+    }
+    kbd {
+      display: none;
+    }
+  }
   .top-actions {
     display: flex;
     align-items: center;
@@ -518,37 +540,26 @@
     min-height: 32px;
     padding: 0 10px;
     border-radius: var(--radius-row);
-    color: light-dark(var(--muted), #bbb);
+    color: var(--muted);
     cursor: pointer;
   }
-  .nav:hover {
+  .nav:hover:not(.active) {
+    background: var(--surface);
     color: var(--text);
   }
-  /* library sections as boxed buttons, count on the right */
-  .lib {
-    margin-bottom: 4px;
-    min-height: 36px;
-    border: 1px solid var(--rule);
-    font-weight: 600;
-  }
+  /* library sections are plain rows too, with their count on the right */
   .count {
     margin-left: auto;
     color: var(--faint);
   }
-  /* active by brightness on dark, a grey pill on light */
+  /* one step of tone, one weight, and the section's icon is the only blue */
   .nav.active {
+    background: var(--raised);
     color: var(--text);
-    background: light-dark(var(--raised), transparent);
-    font-weight: 500;
-  }
-  .lib.active {
-    border-color: var(--accent);
-    background: var(--accent);
-    color: #fff;
     font-weight: 600;
   }
-  .lib.active .count {
-    color: inherit;
+  .lib.active :global(svg) {
+    color: var(--accent);
   }
   .nav:focus-visible {
     outline: 2px solid var(--accent);
@@ -580,26 +591,32 @@
     padding: 0 var(--pad) 40px;
     overflow: auto;
   }
+  /* title, summary and Play sit on the page itself; the table below is set apart by space, not a band.
+     the sides match the table row's own inset so the title and Play line up with the columns */
   .title-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-    margin-bottom: 12px;
-    padding: 10px 14px;
-    border-radius: var(--radius-row);
-    background: var(--raised);
+    min-height: 36px;
+    margin: 12px 0 16px;
+    padding: 0 20px 0 6px;
   }
-  /* name, then a short summary on the same line */
+  /* name, then a short summary on the same line; it drops under the name rather than clip */
   .title-row > div:first-child {
     display: flex;
     flex: 1;
+    flex-wrap: wrap;
     align-items: baseline;
-    gap: 16px;
+    column-gap: 16px;
+    row-gap: 4px;
     min-width: 0;
   }
   h1 {
-    font-size: var(--fs-title);
+    min-width: 0; /* a long playlist name ellipsizes instead of pushing Play out */
+    font-size: 24px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
     line-height: 1.3;
   }
   .meta {
@@ -612,7 +629,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    margin-bottom: 8px;
+    margin: 8px 0 0 6px;
     font-size: var(--fs-small);
     color: var(--muted);
     cursor: pointer;
@@ -631,7 +648,7 @@
     border: 1px solid var(--control);
     border-radius: 6px;
     background: var(--ground);
-    font-size: var(--fs-title);
+    font-size: 24px;
     font-weight: 600;
   }
   .actions {

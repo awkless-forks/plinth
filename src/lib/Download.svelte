@@ -19,7 +19,7 @@
     bind:value={dl.url}
     disabled={dl.running}
   />
-  <button type="submit" disabled={dl.running || !dl.url.trim()}>Strip audio</button>
+  <button type="submit" aria-label="Strip audio" disabled={dl.running || !dl.url.trim()}>Strip<span class="wide">&nbsp;audio</span></button>
 </form>
 
 <style>
@@ -69,6 +69,12 @@
   .yt button:focus-visible {
     outline: 2px solid var(--text);
     outline-offset: 2px;
+  }
+  /* narrow windows: the verb alone leaves the link room to show */
+  @media (max-width: 900px) {
+    .wide {
+      display: none;
+    }
   }
   .yt button:disabled {
     opacity: 0.4;

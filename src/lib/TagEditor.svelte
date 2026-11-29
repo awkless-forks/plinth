@@ -118,8 +118,7 @@
       <div class="actions">
         <!-- only fills the boxes: the user still presses Save -->
         <button type="button" class="btn" onclick={clean} disabled={saving}>Clean up title</button>
-        <span class="gap"></span>
-        <button type="button" class="btn" onclick={onclose} disabled={saving}>Cancel</button>
+        <button type="button" class="btn cancel" onclick={onclose} disabled={saving}>Cancel</button>
         <button type="submit" class="btn primary" disabled={saving}>Save</button>
       </div>
     </form>
@@ -139,7 +138,9 @@
   }
   .editor {
     box-sizing: border-box;
-    width: min(24rem, 100%);
+    width: min(28rem, 100%);
+    max-height: 100%;
+    overflow-y: auto; /* a short window scrolls the dialog instead of cutting off Save */
     padding: 20px;
     border-radius: 16px;
     background: light-dark(#fff, #242424); /* a step above the page, as the queue panel is */
@@ -190,14 +191,16 @@
     color: var(--negative);
     font-size: var(--fs-small);
   }
+  /* wraps in a narrow window; the auto margin keeps Cancel and Save at the right on either line */
   .actions {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
     margin-top: 4px;
   }
-  .gap {
-    flex: 1;
+  .cancel {
+    margin-left: auto;
   }
   .actions .btn {
     height: 32px;

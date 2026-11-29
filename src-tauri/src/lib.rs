@@ -489,6 +489,10 @@ struct Playlist {
     id: String,
     name: String,
     tracks: Vec<String>,
+    // a smart playlist's rules; kept as JSON because the frontend owns their shape. Old
+    // playlists have none, and a plain one stays without the key so the file reads as before
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    rules: Option<serde_json::Value>,
 }
 
 // missing file = first run = return no playlists; a damaged file is
@@ -965,10 +969,36 @@ mod tests {
             id: "1".into(),
             name: "Late Night Study".into(),
             tracks: vec!["a.mp3".into(), "a.mp3".into()], // duplicates are allowed
+            rules: None,
         }];
         write_playlists(&p, &want).unwrap();
         assert_eq!(read_playlists(&p).unwrap(), want);
         std::fs::write(&p, b"not json").unwrap();
         assert!(read_playlists(&p).is_err()); // damaged file must not read as empty
+    }
+
+    #[test]
+    fn playlist_rules_round_trip_and_plain_ones_keep_their_file() {
+        let dir = std::env::temp_dir().join("plinth_playlist_rules");
+        let _ = std::fs::remove_dir_all(&dir);
+        let p = dir.join("playlists.json");
+        // a file written before rules existed: no key, and it must still load
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&p, br#"[{"id":"1","name":"Gig","tracks":["a.mp3"]}]"#).unwrap();
+        let old = read_playlists(&p).unwrap();
+        assert_eq!(old[0].rules, None);
+        // and saving it back leaves the same shape, without a "rules": null
+        write_playlists(&p, &old).unwrap();
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), r#"[{"id":"1","name":"Gig","tracks":["a.mp3"]}]"#);
+
+        // a smart playlist's rules survive a save and load untouched
+        let smart = vec![Playlist {
+            id: "2".into(),
+            name: "Smart".into(),
+            tracks: vec![],
+            rules: Some(serde_json::json!({ "match": "all", "rules": [] })),
+        }];
+        write_playlists(&p, &smart).unwrap();
+        assert_eq!(read_playlists(&p).unwrap(), smart);
     }
 }

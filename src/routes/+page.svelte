@@ -5,6 +5,7 @@
   import Disc3 from "@lucide/svelte/icons/disc-3";
   import Music from "@lucide/svelte/icons/music";
   import ListMusic from "@lucide/svelte/icons/list-music";
+  import ListFilter from "@lucide/svelte/icons/list-filter";
   import Plus from "@lucide/svelte/icons/plus";
   import Search from "@lucide/svelte/icons/search";
   import Folder from "@lucide/svelte/icons/folder";
@@ -13,7 +14,8 @@
   import Moon from "@lucide/svelte/icons/moon";
   import { player, play, toggle, seek, setVolume, next, prev, toggleMute, toggleShuffle, cycleRepeat, fmt } from "$lib/player.svelte";
   import { library, pick, artistOf, albumKey, group, matches, type Track } from "$lib/library.svelte";
-  import { playlists, add, rename, remove, moveTrack, type Playlist } from "$lib/playlists.svelte";
+  import { playlists, add, addSmart, setRules, rename, remove, moveTrack, favorites, type Playlist } from "$lib/playlists.svelte";
+  import { smartTracks, type SmartRules } from "$lib/smart";
   import { syncPopout } from "$lib/popout.svelte";
   import { trackMenu } from "$lib/menu";
   import { tagEditor } from "$lib/tagEdit.svelte";
@@ -23,6 +25,7 @@
   import NowPlaying from "$lib/NowPlaying.svelte";
   import TrackTable from "$lib/TrackTable.svelte";
   import TagEditor from "$lib/TagEditor.svelte";
+  import SmartEditor from "$lib/SmartEditor.svelte";
 
   syncPopout();
 
@@ -78,7 +81,9 @@
     year: null,
     secs: 0,
   });
-  const tracksOf = (p: Playlist) => p.tracks.map((path) => byPath.get(path) ?? missing(path));
+  // a smart playlist has no stored tracks: its rules run over the library each time it is shown
+  const tracksOf = (p: Playlist) =>
+    p.rules ? smartTracks(p.rules, library.tracks, favorites()) : p.tracks.map((path) => byPath.get(path) ?? missing(path));
   const totalSecs = (ts: Track[]) => ts.reduce((s, t) => s + t.secs, 0);
   // totals read as durations once they pass an hour: "30:55" for a short one, "2 h 10 min" for a library
   const long = (secs: number) => {
@@ -119,6 +124,15 @@
   function newPlaylist() {
     const id = add();
     if (id) openPlaylist(id, true);
+  }
+  // null = closed; { id, name, rules } edits that playlist, {} is a new one
+  let smartOpen = $state<{ id?: string; name?: string; rules?: SmartRules } | null>(null);
+  function saveSmart(name: string, rules: SmartRules) {
+    const editing = smartOpen?.id;
+    smartOpen = null;
+    if (editing) return setRules(editing, name, rules);
+    const id = addSmart(name, rules);
+    if (id) openPlaylist(id);
   }
   const playAll = (ts: Track[]) => ts.length && play(ts[0].path, ts.map((t) => t.path), 0);
   const menuFor = (t: Track) => trackMenu(t.path, { onnew: (id) => openPlaylist(id, true) });
@@ -252,6 +266,7 @@
     </div>
     {#each playlists.playlists as p (p.id)}
       <button class="nav" class:active={pl?.id === p.id && !nowPlaying} aria-current={pl?.id === p.id && !nowPlaying ? "page" : undefined} onclick={() => openPlaylist(p.id)}>
+        {#if p.rules}<ListFilter class="smart" size={14} aria-label="Smart playlist" />{/if}
         <span class="cell">{p.name}</span>
       </button>
     {:else}
@@ -306,6 +321,7 @@
       {@const kind = pl ? "playlist" : sel!.kind}
       {@const id = pl?.id}
       {@const name = pl ? pl.name : kind === "albums" ? sel!.v.split("\0")[1] : sel!.v}
+      {@const smart = !!pl?.rules}
       <button class="back" onclick={() => (pl ? go("playlists") : go(sel!.kind as View))}>
         <ArrowLeft size={14} />
         {pl ? "Playlists" : kind === "albums" ? "Albums" : "Artists"}
@@ -339,7 +355,11 @@
         <div class="actions">
           <button class="btn primary" onclick={() => playAll(headTracks)} disabled={!headTracks.length}>Play</button>
           {#if pl}
-            <button class="btn" onclick={() => (renaming = true)}>Rename</button>
+            {#if smart}
+              <button class="btn" onclick={() => (smartOpen = { id: pl.id, name: pl.name, rules: pl.rules })}>Edit rules</button>
+            {:else}
+              <button class="btn" onclick={() => (renaming = true)}>Rename</button>
+            {/if}
             <button class="btn danger" onclick={deletePlaylist}>Delete</button>
           {/if}
         </div>
@@ -347,9 +367,9 @@
       {#if pl && id}
         <TrackTable
           tracks={plTracks}
-          empty="This playlist is empty. Right-click a track and choose Add to playlist."
-          onmenu={(t, i) => trackMenu(t.path, { from: { id, index: i }, onnew: (nid) => openPlaylist(nid, true) })}
-          onmove={(from, to) => moveTrack(id, from, to)}
+          empty={smart ? "No tracks match these rules yet." : "This playlist is empty. Right-click a track and choose Add to playlist."}
+          onmenu={(t, i) => (smart ? trackMenu(t.path) : trackMenu(t.path, { from: { id, index: i }, onnew: (nid) => openPlaylist(nid, true) }))}
+          onmove={smart ? undefined : (from, to) => moveTrack(id, from, to)}
           listKey="playlist:{id}"
         />
       {:else}
@@ -379,16 +399,20 @@
           <h1>Playlists</h1>
           <p class="meta">{plural(playlists.playlists.length, "playlist")}</p>
         </div>
-        <button class="btn primary" onclick={newPlaylist}><Plus size={16} /> New playlist</button>
+        <div class="actions">
+          <button class="btn" onclick={() => (smartOpen = {})}><ListFilter size={16} /> New smart playlist…</button>
+          <button class="btn primary" onclick={newPlaylist}><Plus size={16} /> New playlist</button>
+        </div>
       </div>
       <div class="row head" style:--cols="1fr 5rem 5rem">
         <span>Name</span><span class="num">Tracks</span><span class="num">Time</span>
       </div>
       {#each playlists.playlists as p (p.id)}
+        {@const ts = tracksOf(p)}
         <button class="row" style:--cols="1fr 5rem 5rem" onclick={() => openPlaylist(p.id)}>
-          <span class="cell id">{p.name}</span>
-          <span class="num">{p.tracks.length}</span>
-          <span class="num">{long(totalSecs(tracksOf(p)))}</span>
+          <span class="cell id">{#if p.rules}<ListFilter class="smart" size={14} aria-hidden="true" />{/if}{p.name}</span>
+          <span class="num">{ts.length}</span>
+          <span class="num">{long(totalSecs(ts))}</span>
         </button>
       {:else}
         <p class="empty">No playlists yet. Make one with New playlist, or right-click a track.</p>
@@ -445,6 +469,11 @@
 <!-- right-click a track → Edit tags: the menu sets the track, this renders until Save or Cancel -->
 {#if tagEditor.track}
   <TagEditor track={tagEditor.track} onclose={() => (tagEditor.track = null)} />
+{/if}
+
+<!-- a smart playlist's rules: new, or the open one's -->
+{#if smartOpen}
+  <SmartEditor name={smartOpen.name} rules={smartOpen.rules} onsave={saveSmart} onclose={() => (smartOpen = null)} />
 {/if}
 
 <style>
@@ -610,6 +639,13 @@
     margin: 24px 0 4px;
     padding: 0 0 0 10px;
     font-size: var(--fs-small);
+    color: var(--faint);
+  }
+  /* the smart marker is a marker, not a button: it keeps the faint tone of a hint */
+  :global(svg.smart) {
+    flex: none;
+    margin-right: 6px;
+    vertical-align: -2px;
     color: var(--faint);
   }
   .icon.small {

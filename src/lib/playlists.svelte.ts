@@ -1,9 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { SmartRules } from "./smart";
 
 export type Playlist = {
   id: string;
   name: string;
   tracks: string[];
+  rules?: SmartRules; // set = smart: its tracks come from the rules, not from `tracks`
 };
 
 // error lives inside the object: a module can't export a $state it reassigns
@@ -61,6 +63,22 @@ export function toggleFavorite(path: string) {
     ...p,
     tracks: p.tracks.includes(path) ? p.tracks.filter((t) => t !== path) : [...p.tracks, path],
   }));
+}
+
+// the tracks the heart has on; a smart "favorite" rule reads this
+export const favorites = () => new Set(playlists.playlists.find((p) => p.id === FAVORITES)?.tracks ?? []);
+
+// a smart playlist keeps its rules, not its tracks: its `tracks` stays empty and the view computes them
+export function addSmart(name: string, rules: SmartRules): string | null {
+  if (!loaded) return null;
+  const id = crypto.randomUUID();
+  playlists.playlists.push({ id, name, tracks: [], rules });
+  save();
+  return id;
+}
+
+export function setRules(id: string, name: string, rules: SmartRules) {
+  edit(id, (p) => ({ ...p, name, rules }));
 }
 
 export function remove(id: string) {

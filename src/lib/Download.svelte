@@ -1,6 +1,7 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
+  import { revealItemInDir } from "@tauri-apps/plugin-opener";
   import { play } from "$lib/player.svelte";
   import { library, load, type Track } from "$lib/library.svelte";
 
@@ -10,6 +11,13 @@
   let downloading = $state(false);
   let dlError = $state<string | null>(null);
   let dlPct = $state<number | null>(null); // 0..1; null = not started, 1 = converting
+  let saved = $state<{ name: string; path: string } | null>(null); // where the last download landed
+
+  // Parent folder of a path, for both / and \ separators.
+  function folderName(path: string): string {
+    const parts = path.split(/[\\/]+/).filter(Boolean);
+    return parts.length > 1 ? parts[parts.length - 2] : (parts[0] ?? path);
+  }
   $effect(() => {
     const un = listen<number>("download_progress", (e) => (dlPct = Math.max(dlPct ?? 0, e.payload)));
     return () => void un.then((f) => f());
@@ -21,10 +29,12 @@
     downloading = true;
     dlError = null;
     dlPct = null;
+    saved = null;
     try {
       const t = await invoke<Track>("download_audio", { url: link, dir: library.folder });
       if (library.folder) await load(library.folder); // sorted position + fresh tags; cache keeps it cheap
       else library.tracks = [t, ...library.tracks.filter((x) => x.path !== t.path)]; // no folder: nothing to scan
+      saved = { name: folderName(t.path), path: t.path };
       url = "";
       await play(t.path, library.tracks.map((x) => x.path));
     } catch (e) {
@@ -73,6 +83,14 @@
   <div class="status error" role="alert">
     <span>{dlError}</span>
     <button onclick={() => (dlError = null)} aria-label="Dismiss">×</button>
+  </div>
+{/if}
+{#if saved}
+  {@const path = saved.path}
+  <div class="status saved" role="status">
+    <span>Saved to {saved.name}</span>
+    <button class="reveal" onclick={() => revealItemInDir(path)}>Show in Finder</button>
+    <button onclick={() => (saved = null)} aria-label="Dismiss">×</button>
   </div>
 {/if}
 
@@ -129,5 +147,25 @@
     border: none;
     background: none;
     cursor: pointer;
+  }
+  .status.saved {
+    color: var(--muted);
+  }
+  .status.saved span {
+    color: var(--text);
+  }
+  .status.saved button {
+    flex: none;
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  .status.saved .reveal {
+    white-space: nowrap;
+    text-decoration: underline;
+    color: var(--accent);
   }
 </style>

@@ -187,7 +187,14 @@
     </label>
     <div class="top-actions">
       <button class="btn" aria-expanded={showURL} onclick={() => (showURL = !showURL)}><LinkIcon size={16} /> Add from URL</button>
-      <button class="icon" onclick={toggleTheme} aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}>
+      <button
+        class="icon"
+        onclick={toggleTheme}
+        aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+        data-tip="Switch theme"
+        data-tip-below
+        data-tip-end
+      >
         {#if theme === "dark"}<Sun size={16} />{:else}<Moon size={16} />{/if}
       </button>
     </div>
@@ -204,7 +211,7 @@
     {/each}
     <div class="group">
       <span>Your playlists</span>
-      <button class="icon small" onclick={newPlaylist} aria-label="New playlist"><Plus size={16} /></button>
+      <button class="icon small" onclick={newPlaylist} aria-label="New playlist" data-tip="New playlist"><Plus size={16} /></button>
     </div>
     {#each playlists.playlists as p (p.id)}
       <button class="nav" class:active={pl?.id === p.id && !nowPlaying} aria-current={pl?.id === p.id && !nowPlaying ? "page" : undefined} onclick={() => openPlaylist(p.id)}>
@@ -216,7 +223,7 @@
     {#if playlists.error}
       <p class="error" role="alert">{playlists.error}</p>
     {/if}
-    <button class="switcher" onclick={pick} title={library.folder ?? "Choose your music folder"}>
+    <button class="switcher" onclick={pick} data-tip={library.folder ? `Change music folder (${library.folder})` : "Choose your music folder"}>
       <Folder size={16} />
       <span class="cell">{folderName ?? "Choose folder"}</span>
     </button>

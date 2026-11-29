@@ -46,7 +46,13 @@
 <footer>
   <div class="now">
     <!-- same size with or without art, so the bar keeps its height while a cover loads -->
-    <button class="cover" aria-label="Open Now Playing" disabled={!player.track} onclick={onnowplaying}>
+    <button
+      class="cover"
+      aria-label="Open Now Playing"
+      data-tip="Now Playing"
+      disabled={!player.track}
+      onclick={onnowplaying}
+    >
       {#if cover}<img src={cover} alt="" />{:else}<ImageIcon size={32} strokeWidth={1.5} />{/if}
     </button>
     <div class="meta">
@@ -76,9 +82,17 @@
   </div>
 
   <div class="side">
-    <button class="icon" aria-label="Open popout player" onclick={() => invoke("open_popout")}><PictureInPicture2 size={20} /></button>
+    <button class="icon" aria-label="Open mini player" data-tip="Mini player: small window that stays on top" onclick={() => invoke("open_popout")}
+      ><PictureInPicture2 size={20} /></button
+    >
     <div class="queue-box" bind:this={queueBox}>
-      <button class="btn queue-btn" bind:this={queueBtn} aria-expanded={queueOpen} onclick={() => (queueOpen = !queueOpen)}
+      <button
+        class="btn queue-btn"
+        bind:this={queueBtn}
+        aria-expanded={queueOpen}
+        data-tip="Queue: what plays next"
+        data-tip-end
+        onclick={() => (queueOpen = !queueOpen)}
         ><ListMusic size={18} /> Queue · {upcoming()}</button
       >
       {#if queueOpen}<QueuePopover onclose={closeQueue} />{/if}
@@ -120,7 +134,7 @@
     display: grid;
     place-items: center;
     border-radius: 4px;
-    overflow: hidden;
+    /* no clipping here: the tip hangs outside the button, and the art rounds its own corners */
     background: var(--surface);
     color: var(--faint);
   }
@@ -130,6 +144,7 @@
   .cover img {
     width: 100%;
     height: 100%;
+    border-radius: 4px;
     object-fit: cover;
   }
   .meta {

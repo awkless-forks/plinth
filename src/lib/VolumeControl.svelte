@@ -6,10 +6,21 @@
 </script>
 
 <div class="vol">
-  <button class="icon" aria-label={player.volume ? "Mute" : "Unmute"} onclick={toggleMute}>
+  <button class="icon" aria-label={player.volume ? "Mute" : "Unmute"} data-tip={player.volume ? "Mute (M)" : "Unmute (M)"} onclick={toggleMute}>
     {#if !player.volume}<VolumeX size={20} />{:else if player.volume < 0.5}<Volume1 size={20} />{:else}<Volume2 size={20} />{/if}
   </button>
-  <input type="range" aria-label="Volume" min="0" max="1" step="0.01" value={player.volume} oninput={(e) => setVolume(+e.currentTarget.value)} />
+  <!-- a range input draws no pseudo-elements, so the tip hangs on this wrapper and shows while the slider is hovered or focused -->
+  <span class="slider" data-tip="Volume (↑/↓)" data-tip-end>
+    <input
+      type="range"
+      aria-label="Volume"
+      min="0"
+      max="1"
+      step="0.01"
+      value={player.volume}
+      oninput={(e) => setVolume(+e.currentTarget.value)}
+    />
+  </span>
 </div>
 
 <style>
@@ -18,6 +29,9 @@
     align-items: center;
     gap: 8px;
     color: var(--muted);
+  }
+  .slider {
+    display: flex;
   }
   .vol input {
     width: clamp(4rem, 9vw, 9rem);

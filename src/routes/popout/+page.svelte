@@ -100,23 +100,31 @@
     </div>
 
     <div class="controls">
-      <button class="icon extra" class:on={song.shuffle} aria-pressed={song.shuffle} aria-label="Shuffle" onclick={() => send("shuffle")}>
+      <button
+        class="icon extra"
+        class:on={song.shuffle}
+        aria-pressed={song.shuffle}
+        aria-label="Shuffle"
+        data-tip="Shuffle"
+        onclick={() => send("shuffle")}
+      >
         <Shuffle size={16} />
       </button>
       <div class="transport">
         <span class="balance"></span>
-        <button class="icon prev" aria-label="Previous" onclick={() => send("prev")} disabled={!song.canPrev}
+        <button class="icon prev" aria-label="Previous" data-tip="Previous" onclick={() => send("prev")} disabled={!song.canPrev}
           ><SkipBack size={18} fill="currentColor" /></button
         >
         <button
           class="play"
           aria-label={playState === "playing" ? "Pause" : "Play"}
+          data-tip={playState === "playing" ? "Pause" : "Play"}
           onclick={() => invoke(playState === "playing" ? "pause" : "resume")}
           disabled={!song.path}
         >
           {#if playState === "playing"}<Pause size={16} fill="currentColor" />{:else}<Play size={16} fill="currentColor" />{/if}
         </button>
-        <button class="icon" aria-label="Next" onclick={() => send("next")} disabled={!song.canNext}
+        <button class="icon" aria-label="Next" data-tip="Next" onclick={() => send("next")} disabled={!song.canNext}
           ><SkipForward size={18} fill="currentColor" /></button
         >
         <button
@@ -128,7 +136,13 @@
           onclick={() => send("favorite")}><Heart size={16} fill={song.favorite ? "currentColor" : "none"} /></button
         >
       </div>
-      <button class="icon extra" class:on={song.repeat !== "off"} aria-label="Repeat: {song.repeat}" onclick={() => send("repeat")}>
+      <button
+        class="icon extra"
+        class:on={song.repeat !== "off"}
+        aria-label="Repeat: {song.repeat}"
+        data-tip="Repeat"
+        onclick={() => send("repeat")}
+      >
         {#if song.repeat === "one"}<Repeat1 size={16} />{:else}<Repeat size={16} />{/if}
       </button>
     </div>
@@ -434,6 +448,25 @@
     transition-delay: 0s;
   }
 
+  /* Tips: the two shortest shapes (Bar at 56-71px, and the tight strip above it) leave no room above a control,
+     so the label pins to the top edge instead, centred and small, where it fits; it never blocks a click. The play
+     button's hover scale would make it a containing block for a fixed child, so that one effect is off in these */
+  @media (max-height: 103px) {
+    :global(main [data-tip]::before) {
+      position: fixed;
+      top: 2px;
+      bottom: auto;
+      left: 50%;
+      right: auto;
+      padding: 1px 6px;
+      font-size: 11px;
+      line-height: 1.2;
+      transform: translateX(-50%);
+    }
+    .play:hover:not(:disabled) {
+      transform: none;
+    }
+  }
   /* Bar: the slimmest shape keeps only what you reach for */
   @media (max-height: 71px) {
     .artist,

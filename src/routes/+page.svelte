@@ -211,14 +211,14 @@
         <span class="cell">{p.name}</span>
       </button>
     {:else}
-      <p class="hint">No playlists yet</p>
+      <p class="hint">No playlists yet. Click + to make one.</p>
     {/each}
     {#if playlists.error}
       <p class="error" role="alert">{playlists.error}</p>
     {/if}
-    <button class="switcher" onclick={pick} title={library.folder ?? "Choose your music folder"}>
+    <button class="switcher" class:choose={!library.folder} onclick={pick} title={library.folder ?? "Choose your music folder"}>
       <Folder size={16} />
-      <span class="cell">{folderName ?? "Choose folder"}</span>
+      <span class="cell">{folderName ?? "Choose music folder"}</span>
     </button>
   </nav>
 
@@ -241,8 +241,22 @@
         >
       </div>
       <section class="first-run">
-        <p>Choose the folder your music is in. Plinth reads it and never moves your files.</p>
-        <button class="btn primary" onclick={pick}><Folder size={16} /> Open folder</button>
+        <ol class="steps">
+          <li>
+            <span class="step-num" aria-hidden="true">1</span>
+            <span class="step-text">Choose your music folder</span>
+            <button class="btn primary" onclick={pick}><Folder size={16} /> Open folder</button>
+          </li>
+          <li>
+            <span class="step-num" aria-hidden="true">2</span>
+            <span class="step-text">Browse by Tracks, Albums, or Artists in the sidebar</span>
+          </li>
+          <li>
+            <span class="step-num" aria-hidden="true">3</span>
+            <span class="step-text">Paste a YouTube URL at the top to add more songs</span>
+          </li>
+        </ol>
+        <p class="reassure">Plinth reads that folder and never moves your files.</p>
       </section>
     {:else if pl || (sel && sel.kind !== "playlist" && !query)}
       {@const kind = pl ? "playlist" : sel!.kind}
@@ -466,6 +480,20 @@
   .switcher:focus-visible {
     outline: 2px solid var(--accent);
   }
+  /* before a folder is chosen this is the one thing to do, so it carries the accent */
+  .switcher.choose {
+    margin: 12px 0 0;
+    padding: 8px 10px;
+    border-radius: var(--radius-row);
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .switcher.choose:hover {
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+  }
 
   nav {
     display: flex;
@@ -603,19 +631,46 @@
     display: flex;
     gap: 8px;
   }
-  /* first run: the table keeps its frame, and the one action sits where the tracks will appear */
+  /* first run: the table keeps its frame, and the steps sit where the tracks will appear */
   .first-run {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 24px;
     margin-top: 8px;
     padding: 24px;
     border: 1px dashed var(--control);
     border-radius: var(--radius-row);
   }
-  .first-run p {
+  .steps {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
     margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .steps li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .steps .btn {
+    margin-left: auto;
+  }
+  .step-num {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--raised);
+    font-size: var(--fs-small);
     color: var(--muted);
+  }
+  .step-text {
+    color: var(--muted);
+  }
+  .reassure {
+    margin: 16px 0 0 34px; /* lines up with the step text */
+    font-size: var(--fs-small);
+    color: var(--faint);
   }
 </style>

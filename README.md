@@ -72,17 +72,52 @@ A small always-on-top player window, a full Now Playing screen, and light and da
 
 ## How it works
 
-```
-┌──────────────────────── SvelteKit front end ─────────────────────────┐
-│  Library · Queue · Playlists · Tag editor · Now Playing · Mini player │
-│  State in Svelte 5 runes (*.svelte.ts), pure logic unit-tested in TS  │
-└───────────────────────────────┬───────────────────────────────────────┘
-                     Tauri commands ↓   ↑ events
-┌───────────────────────────────┴──── Rust back end ────────────────────┐
-│  player.rs   audio thread (rodio), gapless preload, OS media controls │
-│  lib.rs      folder scan + tag cache (lofty), file watcher, YouTube   │
-│  online.rs   lyrics + cover art lookups with an on-disk cache         │
-└───────────────────────────────────────────────────────────────────────┘
+```mermaid
+flowchart TB
+  subgraph UI["Svelte 5 front end · web view"]
+    direction LR
+    views["Views<br/>Library · Playlists · Now Playing<br/>Tag + smart playlist editors"]
+    stores["Runes stores<br/>player · library · playlists · online"]
+    logic["Pure TypeScript, unit-tested<br/>queue · smart rules · selection · LRC"]
+    mini["Mini player<br/>2nd window"]
+    views <--> stores
+    stores --> logic
+    mini <-. "popout events" .-> stores
+  end
+
+  subgraph RS["Rust back end · Tauri 2"]
+    direction LR
+    media["lib.rs<br/>OS media controls<br/>souvlaki"]
+    audio["player.rs<br/>audio thread · rodio<br/>gapless preload"]
+    scan["lib.rs<br/>scan + tag cache · lofty<br/>folder watcher · notify"]
+    dl["lib.rs<br/>YouTube import<br/>yt-dlp + ffmpeg"]
+    online["online.rs<br/>lyrics + cover art<br/>reqwest"]
+  end
+
+  subgraph DISK["On disk"]
+    direction LR
+    music[("Music folder")]
+    appdata[("App data<br/>tag cache · playlists<br/>lyrics + art cache")]
+  end
+
+  subgraph NET["Network · optional, can be switched off"]
+    direction LR
+    yt(["YouTube"])
+    lrclib(["LRCLIB"])
+    mb(["MusicBrainz +<br/>Cover Art Archive"])
+  end
+
+  UI == "invoke · Tauri commands" ==> RS
+  RS -. "events · position, track_changed,<br/>library_changed, media_key" .-> UI
+
+  audio -- decode --> music
+  scan <--> music
+  scan --> appdata
+  online --> appdata
+  dl -- "saves .m4a" --> music
+  online --> lrclib
+  online --> mb
+  dl --> yt
 ```
 
 Some decisions:

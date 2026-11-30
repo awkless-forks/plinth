@@ -93,6 +93,7 @@
       class:on={fav}
       aria-pressed={fav}
       aria-label="Favorite"
+      data-tip={fav ? "Remove from favorites" : "Add to favorites"}
       disabled={!player.track}
       onclick={() => player.track && toggleFavorite(player.track)}><Heart size={20} fill={fav ? "currentColor" : "none"} /></button
     >

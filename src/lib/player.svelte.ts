@@ -55,6 +55,7 @@ function dropUndo() {
 }
 
 listen<string>("track_changed", (e) => {
+  failed = 0;
   player.track = e.payload;
   player.pos = 0;
   // the audio thread ran into the staged track on its own, so there is no gap and no track_ended:
@@ -65,6 +66,13 @@ listen<string>("track_changed", (e) => {
 });
 listen<PlayState>("state_changed", (e) => (player.state = e.payload));
 listen<[number, number]>("position", (e) => ([player.pos, player.duration] = e.payload));
+// a file Rust could not open (deleted, moved, unreadable): skip on as if it had ended, but stop after
+// every track in the lists has failed in a row, so a list of only missing files cannot loop forever
+let failed = 0;
+listen<string>("play_failed", (e) => {
+  if (e.payload !== now || ++failed > player.queue.length + player.context.length) return;
+  next();
+});
 listen("track_ended", () => {
   player.state = "stopped";
   player.pos = 0;
@@ -273,7 +281,9 @@ export function undoQueue() {
   dropUndo();
 }
 
-export const toggle = () => invoke(player.state === "playing" ? "pause" : "resume");
+// after the list ran out the audio thread is empty, so resume has nothing left: play the last track again
+export const toggle = () =>
+  player.state === "stopped" && now ? invoke("play", { path: now }) : invoke(player.state === "playing" ? "pause" : "resume");
 export const seek = (secs: number) => {
   player.pos = Math.max(0, secs); // optimistic; Rust confirms on next tick
   return invoke("seek", { secs });

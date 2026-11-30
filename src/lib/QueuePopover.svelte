@@ -26,6 +26,7 @@
   let rest = $derived(player.context.slice(player.at + 1)); // what plays after the queue is empty
   // absolute context index of row k in the "next from" list
   const abs = (k: number) => player.at + 1 + k;
+  const SHOWN = 100; // "play all" on a big library queues thousands; only the first ones matter here
 
   function saveAsPlaylist() {
     const id = add();
@@ -82,7 +83,7 @@
       <h3>Next in queue</h3>
       <!-- keyed by index: the same song can be queued twice -->
       <ol>
-        {#each player.queue as path, k (k)}
+        {#each player.queue.slice(0, SHOWN) as path, k (k)}
           <li data-item>
             <button
               class="handle"
@@ -94,12 +95,13 @@
           </li>
         {/each}
       </ol>
+      {#if player.queue.length > SHOWN}<p class="empty">+{player.queue.length - SHOWN} more</p>{/if}
     {/if}
 
     {#if rest.length}
       <h3>Next from list</h3>
       <ol>
-        {#each rest as path, k (k)}
+        {#each rest.slice(0, SHOWN) as path, k (k)}
           <li data-item>
             <button
               class="handle"
@@ -111,6 +113,7 @@
           </li>
         {/each}
       </ol>
+      {#if rest.length > SHOWN}<p class="empty">+{rest.length - SHOWN} more</p>{/if}
     {/if}
 
     {#if !player.queue.length && !rest.length}

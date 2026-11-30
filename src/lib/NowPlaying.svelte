@@ -40,10 +40,15 @@
     [current?.album, current?.year, player.track?.split(".").pop()?.toUpperCase()].filter(Boolean).join(" · "),
   );
   // same order as the player: the queue first, then the rest of the list
-  let upNext = $derived([
-    ...player.queue.map((path, k) => ({ path, go: () => playQueued(k) })),
-    ...player.context.slice(player.at + 1).map((path, k) => ({ path, go: () => playAt(player.at + 1 + k) })),
-  ]);
+  // only the first ones: "play all" on a big library would build a row for every track
+  const SHOWN = 100;
+  let upNext = $derived(
+    [
+      ...player.queue.slice(0, SHOWN).map((path, k) => ({ path, go: () => playQueued(k) })),
+      ...player.context.slice(player.at + 1, player.at + 1 + SHOWN).map((path, k) => ({ path, go: () => playAt(player.at + 1 + k) })),
+    ].slice(0, SHOWN),
+  );
+  let hidden = $derived(Math.max(0, player.queue.length + Math.max(player.context.length - player.at - 1, 0) - SHOWN));
 
   let cover = $state<string | null>(null);
   $effect(() => {
@@ -195,6 +200,7 @@
           {:else}
             <p class="empty">Nothing up next.</p>
           {/each}
+          {#if hidden}<p class="empty">+{hidden} more</p>{/if}
         </div>
       {/if}
     </div>

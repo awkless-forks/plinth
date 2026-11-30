@@ -91,7 +91,11 @@ fn announce_switch(app: &AppHandle, preloaded: &mut Option<Preloaded>, duration:
 pub fn spawn(app: AppHandle) -> Sender<Cmd> {
     let (tx, rx) = mpsc::channel::<Cmd>();
     std::thread::spawn(move || {
-        let stream = rodio::DeviceSinkBuilder::open_default_sink().expect("No audio device");
+        // no output device: the library still opens, it just cannot play; a panic would abort the app
+        let Ok(stream) = rodio::DeviceSinkBuilder::open_default_sink() else {
+            eprintln!("No audio device");
+            return;
+        };
         let player = rodio::Player::connect_new(stream.mixer());
         let mut duration = 0.0;
         let mut was_playing = false;
@@ -104,6 +108,8 @@ pub fn spawn(app: AppHandle) -> Sender<Cmd> {
             match cmd {
                 Ok(Cmd::Play(path)) => {
                     let Some((src, secs)) = decode(&path) else {
+                        // missing or unreadable: the frontend skips on, instead of stalling in silence
+                        let _ = app.emit("play_failed", &path);
                         continue;
                     };
                     duration = secs;

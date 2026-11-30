@@ -73,22 +73,61 @@
   let saved = $derived(picked.get(listKey));
   let selIdx = $derived(!saved ? -1 : shown[saved.i]?.path === saved.path ? saved.i : shown.findIndex((t) => t.path === saved.path));
   const pick = (i: number) => picked.set(listKey, { i, path: shown[i].path });
-  // coming back to a list: bring its selected row into view
-  onMount(() => rows?.querySelectorAll<HTMLElement>("[data-item]")[selIdx]?.scrollIntoView({ block: "nearest" }));
   let rows = $state<HTMLElement>();
+
+  // only the rows near the screen are in the page: 50k rows of buttons would freeze every keystroke.
+  // Rows are one fixed height, so the scroll offset of the page's scroller says which ones those are
+  const WINDOW = 200; // shorter lists render whole, so drag and focus stay plain
+  const EXTRA = 30; // rows kept above and below the screen, so a fast scroll never shows a gap
+  let scroller: HTMLElement | null = null;
+  let view = $state({ top: 0, height: 1000, offset: 0, row: 28 });
+  function measure() {
+    if (!rows || !scroller) return;
+    const box = scroller.getBoundingClientRect();
+    view = {
+      top: scroller.scrollTop,
+      height: scroller.clientHeight,
+      offset: rows.getBoundingClientRect().top - box.top + scroller.scrollTop, // the title above the table
+      row: rows.querySelector<HTMLElement>("[data-item]")?.offsetHeight || 28,
+    };
+  }
+  const big = $derived(shown.length > WINDOW);
+  const first = $derived(big ? Math.min(shown.length, Math.max(0, Math.floor((view.top - view.offset) / view.row) - EXTRA)) : 0);
+  const last = $derived(big ? Math.min(shown.length, Math.ceil((view.top - view.offset + view.height) / view.row) + EXTRA) : shown.length);
+  const rowAt = (i: number) => rows?.querySelector<HTMLElement>(`[data-item="${i}"]`);
+  // bring row i into the page and into view; it may be far off screen, so not yet rendered
+  async function reveal(i: number, focus = false) {
+    if (i < 0) return;
+    await tick();
+    if (!rowAt(i) && scroller) {
+      scroller.scrollTop = view.offset + i * view.row - view.height / 2;
+      measure();
+      await tick();
+    }
+    const row = rowAt(i);
+    row?.scrollIntoView({ block: "nearest" });
+    if (focus) row?.querySelector<HTMLElement>("button.row")?.focus({ preventScroll: true });
+  }
+  onMount(() => {
+    scroller = rows?.closest("main") ?? null;
+    measure();
+    scroller?.addEventListener("scroll", measure, { passive: true });
+    const resized = new ResizeObserver(measure);
+    if (scroller) resized.observe(scroller);
+    reveal(selIdx); // coming back to a list: bring its selected row into view
+    return () => {
+      scroller?.removeEventListener("scroll", measure);
+      resized.disconnect();
+    };
+  });
 
   const steps: Record<string, StepKey> = { ArrowUp: "up", ArrowDown: "down", Home: "home", End: "end" };
   function step(key: StepKey) {
     const at = stepSel(selIdx, shown.length, key);
     if (at === selIdx) return;
     pick(at);
-    // rows are plain elements, so the one to reveal is looked up by its place in the list; when the
-    // keyboard is already in the table, focus follows the selection so Enter and the ring stay on it
-    tick().then(() => {
-      const row = rows?.querySelectorAll<HTMLElement>("[data-item]")[at];
-      row?.scrollIntoView({ block: "nearest" });
-      if (rows?.contains(document.activeElement)) row?.querySelector<HTMLElement>("button.row")?.focus({ preventScroll: true });
-    });
+    // when the keyboard is already in the table, focus follows the selection so Enter and the ring stay on it
+    reveal(at, !!rows?.contains(document.activeElement));
   }
   // window-level like the player's own keys: ←/→ seek and Shift+↑/↓ set volume, so plain ↑/↓ walk the list
   function onkey(e: KeyboardEvent) {
@@ -127,9 +166,17 @@
   {/each}
 </div>
 <!-- keyed by index: a playlist can hold the same path twice -->
-<div class="items" role="listbox" aria-label="Tracks" bind:this={rows}>
-{#each shown as t, i (onmove ? i : t.path)}
-  <div class="item" role="presentation" data-item>
+<div
+  class="items"
+  role="listbox"
+  aria-label="Tracks"
+  bind:this={rows}
+  style:padding-top="{first * view.row}px"
+  style:padding-bottom="{(shown.length - last) * view.row}px"
+>
+{#each shown.slice(first, last) as t, j (onmove ? first + j : t.path)}
+  {@const i = first + j}
+  <div class="item" role="presentation" data-item={i}>
     {#if onmove}
       <button class="handle" aria-label="Move {t.title} (Alt+Up/Down)" use:reorder={{ index: i, count: tracks.length, onmove }}
         ><GripVertical size={16} /></button
@@ -167,9 +214,10 @@
       {/each}
     </button>
   </div>
-{:else}
-  <p class="empty">{empty}</p>
 {/each}
+{#if !shown.length}
+  <p class="empty">{empty}</p>
+{/if}
 </div>
 
 <style>

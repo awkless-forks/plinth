@@ -39,14 +39,16 @@
     cover = null;
     if (!path) return;
     // a cover fetched online lands in fetchedArt later; this must not blank it when it does
-    coverOf(path).then((c) => player.track === path && (cover = c));
+    coverOf(path).then((c) => {
+      if (player.track !== path) return;
+      cover = c;
+      // only a file and folder with nothing ask online, and only once that read has answered: the bar
+      // is the one place every track passes through, so it asks the album for the Now Playing screen
+      const t = library.tracks.find((x) => x.path === path);
+      if (!c && t) ensureCover(t);
+    });
   });
   let shown = $derived(cover ?? (player.track ? (fetchedArt.byPath[player.track] ?? null) : null));
-  // nothing in the file or beside it: the bar is the one place every track passes through, so it
-  // asks the album rather than leaving the Now Playing screen to do it
-  $effect(() => {
-    if (current && !shown) ensureCover(current);
-  });
 </script>
 
 <!-- click outside the queue panel closes it -->

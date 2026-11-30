@@ -52,13 +52,15 @@
     if (!path) return;
     // ignore if the track changed meanwhile; art found online arrives later and repaints through
     // fetchedArt instead, so a slow look-up never blanks a cover that is already showing
-    coverOf(path).then((c) => player.track === path && (cover = c));
+    coverOf(path).then((c) => {
+      if (player.track !== path) return;
+      cover = c;
+      // nothing in the file or beside it: ask the album, once per album
+      const t = library.tracks.find((x) => x.path === path);
+      if (!c && t) ensureCover(t);
+    });
   });
   let shown = $derived(cover ?? (player.track ? (fetchedArt.byPath[player.track] ?? null) : null));
-  // nothing in the file or beside it: ask the album, once per album
-  $effect(() => {
-    if (current && !shown) ensureCover(current);
-  });
 
   let lyricsOpen = $state(false);
   let lyrics = $state<FetchedLyrics | null>(null);

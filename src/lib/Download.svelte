@@ -3,7 +3,7 @@
   import { dl, download } from "$lib/downloader.svelte";
 </script>
 
-<!-- outlined, where the library search beside it is filled: form keeps the two apart without a second hue -->
+<!-- YouTube red marks this as the download box, not the library search beside it -->
 <form
   class="yt"
   onsubmit={(e) => {
@@ -33,17 +33,17 @@
     height: 36px;
     box-sizing: border-box;
     padding: 0 4px 0 14px;
-    border: 1px solid var(--control);
+    border: 1px solid var(--yt);
     border-radius: 999px;
-    background: var(--ground);
+    background: color-mix(in srgb, var(--yt) 7%, var(--ground));
   }
-  /* the outline is the only thing that changes on focus, so it stays inside the palette */
   .yt:focus-within {
-    border-color: var(--text);
+    outline: 2px solid var(--yt);
+    outline-offset: 1px;
   }
   .yt :global(svg) {
     flex: none;
-    color: var(--text);
+    color: var(--yt);
   }
   /* names the box, so a pasted link is plainly a YouTube download and not a library search */
   .yt-label {
@@ -51,6 +51,7 @@
     align-items: center;
     gap: 6px;
     flex: none;
+    color: var(--yt);
     font-weight: 600;
   }
   .yt input {
@@ -70,13 +71,13 @@
     padding: 0 12px;
     border: none;
     border-radius: 999px;
-    background: var(--primary);
-    color: var(--on-primary);
+    background: var(--yt);
+    color: var(--on-yt);
     font-weight: 600;
     cursor: pointer;
   }
   .yt button:focus-visible {
-    outline: 2px solid var(--text);
+    outline: 2px solid var(--yt);
     outline-offset: 2px;
   }
   /* the label word needs the most room, so it goes first: below this the header also holds the

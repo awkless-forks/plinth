@@ -10,6 +10,8 @@
 
 ![Plinth library view](docs/media/hero.png)
 
+<sub>Screens show a demo library of made-up artists.</sub>
+
 ## Overview
 
 Streaming apps rent you music. Local players often feel old. Plinth is a fast, modern player for the music files you already own. It works with no network, starts up from a cache in a moment, and sees new files as you add them. Any online feature (lyrics, cover art, YouTube import) is optional, and it never changes a file unless you tell it to.
@@ -20,7 +22,7 @@ We built it as a team over one semester. The design started in Figma, and we cha
 
 ## Demo
 
-https://github.com/user-attachments/assets/REPLACE-WITH-DEMO-VIDEO
+[▶ Watch the 1-minute demo](docs/media/demo.mp4): library, playback, YouTube import, tag editing, smart playlists and lyrics.
 
 ## Features
 
@@ -46,6 +48,8 @@ Make playlists by hand, with drag-to-reorder and a right-click menu. Or make a s
 
 ### Tag editor, lyrics and cover art
 Edit title, artist, album, year, track and disc from the app. One click cleans up YouTube-style titles ("(Official Video)", "[4K]"). Synced lyrics (from LRCLIB) highlight on the Now Playing screen, and a click on a line seeks to it. Missing album art comes from MusicBrainz and the Cover Art Archive. Both are cached, and you can switch all online lookups off.
+
+![Cleaning up a downloaded track's tags](docs/media/tag-editor.gif)
 
 ![Now Playing with synced lyrics](docs/media/now-playing.gif)
 

@@ -208,6 +208,7 @@
   {/if}
 
   <nav aria-label="Library">
+    <div class="group first"><span>Browse by</span></div>
     {#each nav as [v, label, Icon, n]}
       <button class="nav lib" class:active={view === v && !pl && !nowPlaying} aria-current={view === v && !pl && !nowPlaying ? "page" : undefined} onclick={() => go(v)}>
         <Icon size={16} />
@@ -344,7 +345,9 @@
       <div class="title-row">
         <div>
           <h1>Playlists</h1>
-          <p class="meta">{plural(playlists.playlists.length, "playlist")}</p>
+          <p class="meta">
+            {plural(playlists.playlists.length, "playlist")}{#if playlists.playlists.length}<span class="how">{" • "}Choose a playlist to see its songs</span>{/if}
+          </p>
         </div>
         <button class="btn primary" onclick={newPlaylist}><Plus size={16} /> New playlist</button>
       </div>
@@ -364,7 +367,9 @@
       <div class="title-row">
         <div>
           <h1>Artists</h1>
-          <p class="meta">{plural(artists.length, "artist")}</p>
+          <p class="meta">
+            {plural(artists.length, "artist")}{#if artists.length}<span class="how">{" • "}Choose an artist to see their songs</span>{/if}
+          </p>
         </div>
       </div>
       <div class="row head" style:--cols="1fr 5rem 5rem">
@@ -377,13 +382,15 @@
           <span class="num">{ts.length}</span>
         </button>
       {:else}
-        <p class="empty">No artists found.</p>
+        <p class="empty">No artists found. Songs need an artist tag to show here; the rest are under Tracks.</p>
       {/each}
     {:else}
       <div class="title-row">
         <div>
           <h1>Albums</h1>
-          <p class="meta">{plural(albums.length, "album")}</p>
+          <p class="meta">
+            {plural(albums.length, "album")}{#if albums.length}<span class="how">{" • "}Choose an album to see its songs</span>{/if}
+          </p>
         </div>
       </div>
       <div class="row head" style:--cols="3fr 2fr 3.5rem 4rem 4rem">
@@ -574,9 +581,15 @@
     font-size: var(--fs-small);
     color: var(--faint);
   }
+  .group.first {
+    margin-top: 0;
+  }
   .icon.small {
     width: 28px;
     height: 28px;
+  }
+  .how {
+    color: var(--faint);
   }
   .hint {
     margin: 4px 10px;

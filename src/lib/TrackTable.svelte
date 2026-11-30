@@ -95,6 +95,7 @@
     const el = e.target as HTMLElement;
     if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return; // ⌘F, Shift+↑/↓ volume, Alt+↑/↓ reorder
     if (el.tagName === "INPUT" || el.isContentEditable) return; // typing a search or a playlist name
+    if (el.closest("dialog")) return; // an open dialog owns the keyboard
     const key = steps[e.key];
     if (key) {
       e.preventDefault();

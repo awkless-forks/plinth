@@ -69,13 +69,16 @@
     lyrics = null;
     loadingLyrics = false;
     if (!path || !open) return;
-    loadingLyrics = true;
+    // cached lyrics answer at once: only a real wait shows the loading line, so it doesn't flicker
+    const wait = setTimeout(() => (loadingLyrics = true), 100);
     // the track moved on or the panel closed: a late answer must not land on another song
     lyricsOf(path).then((l) => {
+      clearTimeout(wait);
       if (player.track !== path || !lyricsOpen) return;
       lyrics = l;
       loadingLyrics = false;
     });
+    return () => clearTimeout(wait);
   });
   let lines = $derived(lyrics?.synced ? parseLrc(lyrics.synced) : []);
   let active = $derived(lines.length ? lineAt(lines, player.pos) : -1);
@@ -157,12 +160,15 @@
       {#if lyricsOpen}
       <h2>Lyrics</h2>
       <!-- the scroller itself is the positioned box, so a line's offsetTop centres against it -->
-      <div class="list lyrics" bind:this={linesBox}>
+      <!-- one Tab stop for the whole sheet (arrow keys scroll it); lines still seek on click.
+           A focusable scroll region is the WCAG pattern, which this lint rule doesn't know -->
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+      <div class="list lyrics" bind:this={linesBox} role="region" aria-label="Lyrics" tabindex="0">
         {#if loadingLyrics}
           <p class="empty">Looking up lyrics…</p>
         {:else if lines.length}
           {#each lines as line, i (i)}
-            <button class="line" class:on={i === active} onclick={() => seek(line.time)}>{line.text}</button>
+            <button class="line" class:on={i === active} tabindex="-1" onclick={() => seek(line.time)}>{line.text}</button>
           {/each}
         {:else if lyrics?.plain ?? lyrics?.synced}
           <!-- synced lines that didn't parse still read better than nothing -->
@@ -225,7 +231,7 @@
   }
   .back:focus-visible,
   .link:focus-visible,
-  .line:focus-visible {
+  .lyrics:focus-visible {
     outline: 2px solid var(--accent);
   }
   .body {

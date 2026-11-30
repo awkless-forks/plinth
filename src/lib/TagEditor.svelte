@@ -3,6 +3,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import { library, type Track } from "$lib/library.svelte";
   import { cleanTitle } from "$lib/tags";
+  import Dialog from "$lib/Dialog.svelte";
 
   // rendered only while a track is set, so mounting is opening it
   let { track, onclose }: { track: Track; onclose: () => void } = $props();
@@ -18,6 +19,8 @@
   let disc = $state(untrack(() => track.disc?.toString() ?? ""));
   let error = $state<string | null>(null);
   let saving = $state(false);
+  const fields = () => JSON.stringify([title, artist, album, albumArtist, year, trackNo, disc]);
+  const opened = fields();
   // what the online cache holds for this track; the "Save into file" button appears when it isn't empty
   let online = $state<{ art: boolean; lyrics: boolean } | null>(null);
   $effect(() => {
@@ -79,21 +82,7 @@
   }
 </script>
 
-<!-- the scrim keeps a stray click off the list behind it; a click on it itself is a cancel -->
-<div class="scrim" role="presentation" onclick={(e) => e.target === e.currentTarget && onclose()}>
-  <div
-    class="editor"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="tag-editor-title"
-    tabindex="-1"
-    onkeydown={(e) => {
-      if (e.key !== "Escape") return; // every field submits Enter through the form
-      e.preventDefault();
-      e.stopPropagation(); // the window's own Escape keys stay out of this
-      onclose();
-    }}
-  >
+<Dialog label="tag-editor-title" changed={() => fields() !== opened} {onclose}>
     <form
       onsubmit={(e) => {
         e.preventDefault();
@@ -156,34 +145,14 @@
         <button type="submit" class="btn primary" disabled={saving}>Save</button>
       </div>
     </form>
-  </div>
-</div>
+</Dialog>
 
 <style>
-  /* covers the window so a stray click can't reach the list behind it */
-  .scrim {
-    position: fixed;
-    inset: 0;
-    z-index: 100;
-    display: grid;
-    place-items: center;
-    padding: 16px;
-    background: light-dark(#0003, #0007);
-  }
-  .editor {
-    box-sizing: border-box;
-    width: min(28rem, 100%);
-    max-height: 100%;
-    overflow-y: auto; /* a short window scrolls the dialog instead of cutting off Save */
-    padding: 20px;
-    border-radius: 16px;
-    background: light-dark(#fff, #242424); /* a step above the page, as the queue panel is */
-    box-shadow: 0 12px 32px light-dark(#0002, #0005);
-  }
   form {
     display: flex;
     flex-direction: column;
     gap: 12px;
+    padding: 20px 20px 0; /* the pinned action row pads the foot */
   }
   h2 {
     font-size: 16px;

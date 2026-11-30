@@ -37,7 +37,8 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 button,
-input {
+input,
+select {
   font: inherit;
   color: inherit;
 }

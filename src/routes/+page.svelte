@@ -186,6 +186,7 @@
   };
 
   function onkey(e: KeyboardEvent) {
+    if ((e.target as HTMLElement).closest("dialog")) return; // an open dialog owns the keyboard
     if (e.key === "Escape") nowPlaying = false;
     if ((e.metaKey || e.ctrlKey) && e.key === "f") {
       e.preventDefault();

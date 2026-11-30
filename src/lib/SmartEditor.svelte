@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import X from "@lucide/svelte/icons/x";
+  import Dialog from "$lib/Dialog.svelte";
   import { ADDED_OPS, FIELDS, NUM_OPS, SORTS, TEXT_OPS, isAddedField, isNumField, newRule, type Field, type Rule, type SmartRules } from "$lib/smart";
 
   // rendered only while open, so mounting is opening it; `rules` is undefined for a new playlist
@@ -18,6 +19,8 @@
   let rows = $state<Rule[]>(untrack(() => (initial ? initial.rules.map((r) => ({ ...r })) : [newRule()])));
   let limit = $state(untrack(() => initial?.limit?.toString()) ?? "");
   let sort = $state(untrack(() => initial?.sort) ?? "");
+  const fields = () => JSON.stringify([name, match, rows, limit, sort]);
+  const opened = fields();
 
   const opsFor = (field: Field) =>
     field === "favorite" ? (["is", "is not"] as const) : isAddedField(field) ? ADDED_OPS : isNumField(field) ? NUM_OPS : TEXT_OPS;
@@ -52,21 +55,7 @@
   }
 </script>
 
-<!-- the scrim keeps a stray click off the list behind it; a click on it itself is a cancel -->
-<div class="scrim" role="presentation" onclick={(e) => e.target === e.currentTarget && onclose()}>
-  <div
-    class="editor"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="smart-editor-title"
-    tabindex="-1"
-    onkeydown={(e) => {
-      if (e.key !== "Escape") return;
-      e.preventDefault();
-      e.stopPropagation(); // the window's own Escape keys stay out of this
-      onclose();
-    }}
-  >
+<Dialog label="smart-editor-title" width="36rem" changed={() => fields() !== opened} {onclose}>
     <form
       onsubmit={(e) => {
         e.preventDefault();
@@ -83,8 +72,8 @@
       <div class="how">
         <span>Match</span>
         <select bind:value={match} aria-label="Match every rule or any rule">
-          <option value="all">all</option>
-          <option value="any">any</option>
+          <option value="all">All</option>
+          <option value="any">Any</option>
         </select>
         <span>of the rules</span>
       </div>
@@ -100,7 +89,7 @@
               {#each FIELDS as f}<option value={f}>{label(f)}</option>{/each}
             </select>
             <select bind:value={rule.op} aria-label="Operator">
-              {#each ops as op}<option value={op}>{op}</option>{/each}
+              {#each ops as op}<option value={op}>{label(op)}</option>{/each}
             </select>
             {#if rule.field === "favorite"}
               <span class="note">hearted in Favorites</span>
@@ -118,7 +107,7 @@
             {:else}
               <input inputmode={isNumField(rule.field) ? "numeric" : undefined} bind:value={rule.value} aria-label="Value" />
             {/if}
-            <button type="button" class="icon small" onclick={() => rows.splice(i, 1)} aria-label="Remove rule">
+            <button type="button" class="icon" onclick={() => rows.splice(i, 1)} aria-label="Remove rule" data-tip="Remove rule" data-tip-end>
               <X size={14} />
             </button>
           </div>
@@ -137,8 +126,8 @@
         <label>
           <span>Sort by</span>
           <select bind:value={sort} aria-label="Sort by">
-            <option value="">library order</option>
-            {#each SORTS as s}<option value={s}>{s}</option>{/each}
+            <option value="">Library order</option>
+            {#each SORTS as s}<option value={s}>{label(s)}</option>{/each}
           </select>
         </label>
       </div>
@@ -148,35 +137,17 @@
         <button type="submit" class="btn primary" disabled={!name.trim()}>Save</button>
       </div>
     </form>
-  </div>
-</div>
+</Dialog>
 
 <style>
-  /* covers the window so a stray click can't reach the list behind it */
-  .scrim {
-    position: fixed;
-    inset: 0;
-    z-index: 100;
-    display: grid;
-    place-items: center;
-    padding: 16px;
-    background: light-dark(#0003, #0007);
-  }
-  .editor {
-    box-sizing: border-box;
-    width: min(36rem, 100%);
-    max-height: 100%;
-    overflow-y: auto; /* a short window scrolls the dialog instead of cutting off Save */
-    padding: 20px;
-    border-radius: 16px;
-    background: light-dark(#fff, #242424); /* a step above the page, as the queue panel is */
-    box-shadow: 0 12px 32px light-dark(#0002, #0005);
-  }
   form,
   .rules {
     display: flex;
     flex-direction: column;
     gap: 12px;
+  }
+  form {
+    padding: 20px 20px 0; /* the pinned action row pads the foot */
   }
   .rules {
     gap: 8px;
@@ -208,6 +179,11 @@
     outline: none;
   }
   select {
+    appearance: none;
+    padding-right: 26px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a8a8a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 8px center;
     cursor: pointer;
   }
   /* field, operator and value share a row; the columns may shrink so nothing leaves the dialog */
@@ -232,7 +208,7 @@
     color: var(--faint);
   }
   .head span:last-child {
-    width: 28px;
+    width: 36px;
   }
   .how {
     display: flex;
@@ -270,9 +246,5 @@
   .actions .btn {
     height: 32px;
     padding: 0 14px;
-  }
-  .icon.small {
-    width: 28px;
-    height: 28px;
   }
 </style>

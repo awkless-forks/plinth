@@ -121,7 +121,7 @@
           class="play"
           aria-label={playState === "playing" ? "Pause" : "Play"}
           data-tip={playState === "playing" ? "Pause" : "Play"}
-          onclick={() => invoke(playState === "playing" ? "pause" : "resume")}
+          onclick={() => send("toggle")}
           disabled={!song.path}
         >
           {#if playState === "playing"}<Pause size={16} fill="currentColor" />{:else}<Play size={16} fill="currentColor" />{/if}

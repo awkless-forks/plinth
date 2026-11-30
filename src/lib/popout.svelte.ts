@@ -1,5 +1,5 @@
 import { emit, listen } from "@tauri-apps/api/event";
-import { player, next, prev, canPrev, canNext, toggleShuffle, cycleRepeat, setVolume } from "$lib/player.svelte";
+import { player, next, prev, canPrev, canNext, toggleShuffle, cycleRepeat, setVolume, toggle } from "$lib/player.svelte";
 import { library } from "$lib/library.svelte";
 import { isFavorite, toggleFavorite } from "$lib/playlists.svelte";
 
@@ -20,6 +20,7 @@ function send() {
 
 // everything here lives in main; the popout only asks
 const commands: Record<string, () => unknown> = {
+  toggle, // main knows when the list ran out and a bare resume would play nothing
   next: () => next(),
   prev,
   shuffle: toggleShuffle,

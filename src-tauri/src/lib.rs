@@ -192,18 +192,9 @@ fn write_online_at(path: &Path, art: Option<Vec<u8>>, lyrics: Option<online::Lyr
         // the frame must say what the bytes are: without a MIME most readers skip the picture
         let mime = online::image_mime(&bytes);
         let pic = Picture::unchecked(bytes).pic_type(PictureType::CoverFront).mime_type(mime).build();
-        // a second front cover confuses every reader, so the old one goes
-        let keep: Vec<Picture> = tag
-            .pictures()
-            .iter()
-            .filter(|p| p.pic_type() != PictureType::CoverFront)
-            .cloned()
-            .collect();
+        // a second front cover confuses every reader, so the old one goes; other pictures stay as they are
         tag.remove_picture_type(PictureType::CoverFront);
         tag.push_picture(pic);
-        for p in keep {
-            tag.push_picture(p);
-        }
     }
     if let Some(l) = lyrics {
         if let Some(text) = l.plain.or(l.synced) {
@@ -415,6 +406,10 @@ fn watch(app: &AppHandle, root: PathBuf, cache: PathBuf) -> Result<(), String> {
         }
         let (app, root, cache) = (emit_app.clone(), scan_root.clone(), scan_cache.clone());
         tauri::async_runtime::spawn_blocking(move || {
+            // an unplugged drive reads as an empty folder: scanning it would wipe the cache and the list
+            if !root.is_dir() {
+                return;
+            }
             let tracks = scan(&[root.clone()], Some(&cache));
             let root = root.to_string_lossy().into_owned();
             let _ = app.emit("library_changed", LibraryChanged { root, tracks });
@@ -433,6 +428,10 @@ fn watch(app: &AppHandle, root: PathBuf, cache: PathBuf) -> Result<(), String> {
 async fn scan_folder(app: AppHandle, path: String) -> Result<Vec<Track>, String> {
     let base = app.path().app_data_dir().map_err(|e| e.to_string())?;
     let (root, cache) = (PathBuf::from(path), base.join("tags-v3.json"));
+    // a missing folder (drive unplugged) must not scan as empty: that would wipe the tag cache
+    if !root.is_dir() {
+        return Err(format!("Folder not found: {}", root.display()));
+    }
     let (scan_root, scan_cache) = (root.clone(), cache.clone());
     // sync commands run on the main thread; tag reads would freeze the UI
     let tracks = tauri::async_runtime::spawn_blocking(move || scan(&[scan_root], Some(&scan_cache)))
@@ -1190,6 +1189,14 @@ mod tests {
         let mut tag = Tag::new(TagType::Id3v2);
         tag.set_title("Song".into());
         tag.set_artist("Band".into());
+        // a back cover the user had: it must stay, once
+        let back = vec![0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10, b'B', b'A', b'C', b'K'];
+        tag.push_picture(
+            lofty::picture::Picture::unchecked(back.clone())
+                .pic_type(lofty::picture::PictureType::CoverBack)
+                .mime_type(lofty::picture::MimeType::Jpeg)
+                .build(),
+        );
         tag.save_to_path(&p, WriteOptions::default()).unwrap();
 
         let lyrics = online::Lyrics { synced: Some("[00:01.00]hi".into()), plain: Some("hi\nthere".into()) };
@@ -1201,17 +1208,19 @@ mod tests {
         assert_eq!((t.title.as_str(), t.artist.as_deref()), ("Song", Some("Band"))); // tags it had survive
         let f = lofty::read_from_path(&p).unwrap();
         let tag = f.primary_tag().unwrap();
-        assert_eq!(tag.pictures().len(), 1);
-        assert_eq!(tag.pictures()[0].pic_type(), lofty::picture::PictureType::CoverFront);
-        assert_eq!(tag.pictures()[0].data(), art.as_slice());
+        let front: Vec<_> = tag.pictures().iter().filter(|p| p.pic_type() == lofty::picture::PictureType::CoverFront).collect();
+        assert_eq!((tag.pictures().len(), front.len()), (2, 1)); // the new front cover and the old back one
+        assert_eq!(front[0].data(), art.as_slice());
         // plain wins over the LRC lines, and it reads back
         assert_eq!(tag.get_string(ItemKey::UnsyncLyrics), Some("hi\nthere"));
 
-        // a second save replaces the cover rather than stacking another front one
+        // a second save replaces the cover rather than stacking another front one, or another back one
         write_online_at(&p, Some(art.clone()), Some(online::Lyrics { synced: Some("[00:02.00]x".into()), plain: None }))
             .unwrap();
         let f = lofty::read_from_path(&p).unwrap();
-        assert_eq!(f.primary_tag().unwrap().pictures().len(), 1);
+        let pics = f.primary_tag().unwrap().pictures();
+        assert_eq!(pics.len(), 2);
+        assert!(pics.iter().any(|p| p.pic_type() == lofty::picture::PictureType::CoverBack && p.data() == back.as_slice()));
         // synced-only still lands, as the LRC text
         assert_eq!(f.primary_tag().unwrap().get_string(ItemKey::UnsyncLyrics), Some("[00:02.00]x"));
 

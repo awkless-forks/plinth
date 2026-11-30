@@ -132,7 +132,7 @@ Some decisions:
 
 | Member | Main contributions |
 |---|---|
-| **Christopher Meraz** ([@christufur](https://github.com/christufur)) | Project lead. Library and metadata view, persistent play queue, playlists and smart playlists, player bar, Figma-to-app restyle, mini player, Now Playing screen, gapless playback, media keys, tag editor, lyrics and cover art, folder watcher, fixes from the user studies |
+| **[@christufur](https://github.com/christufur)** | Project lead. Library and metadata view, persistent play queue, playlists and smart playlists, player bar, Figma-to-app restyle, mini player, Now Playing screen, gapless playback, media keys, tag editor, lyrics and cover art, folder watcher, fixes from the user studies |
 | **Jason Pena** ([@awkless](https://github.com/awkless)) | YouTube audio stripping back end (yt-dlp), CI workflow for macOS, Linux and Windows, installation docs |
 | **Josh** ([@joshmordi](https://github.com/joshmordi)) | Front page wireframe layout (sidebar, list header, player bar), light/dark theme switch, survey 3 UI changes (YouTube styling, tooltips, library labels) |
 

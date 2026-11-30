@@ -5,7 +5,8 @@
   import ListMusic from "@lucide/svelte/icons/list-music";
   import PictureInPicture2 from "@lucide/svelte/icons/picture-in-picture-2";
   import { player, upcoming } from "$lib/player.svelte";
-  import { library, coverOf, type Track } from "$lib/library.svelte";
+  import { library, coverOf, fetchedArt, type Track } from "$lib/library.svelte";
+  import { ensureCover } from "$lib/online.svelte";
   import { isFavorite, toggleFavorite } from "$lib/playlists.svelte";
   import QueuePopover from "$lib/QueuePopover.svelte";
   import SeekBar from "$lib/SeekBar.svelte";
@@ -36,8 +37,18 @@
   $effect(() => {
     const path = player.track;
     cover = null;
-    if (path) coverOf(path).then((c) => player.track === path && (cover = c)); // ignore if the track changed meanwhile
+    if (!path) return;
+    // a cover fetched online lands in fetchedArt later; this must not blank it when it does
+    coverOf(path).then((c) => {
+      if (player.track !== path) return;
+      cover = c;
+      // only a file and folder with nothing ask online, and only once that read has answered: the bar
+      // is the one place every track passes through, so it asks the album for the Now Playing screen
+      const t = library.tracks.find((x) => x.path === path);
+      if (!c && t) ensureCover(t);
+    });
   });
+  let shown = $derived(cover ?? (player.track ? (fetchedArt.byPath[player.track] ?? null) : null));
 </script>
 
 <!-- click outside the queue panel closes it -->
@@ -53,7 +64,7 @@
       disabled={!player.track}
       onclick={onnowplaying}
     >
-      {#if cover}<img src={cover} alt="" />{:else}<ImageIcon size={32} strokeWidth={1.25} />{/if}
+      {#if shown}<img src={shown} alt="" />{:else}<ImageIcon size={32} strokeWidth={1.25} />{/if}
     </button>
     <div class="meta">
       <button
@@ -253,7 +264,9 @@
      4rem here so a shrinking window reaches the narrow band without ever going under the three minimums. */
   @media (max-width: 1200px) {
     footer {
-      grid-template-columns: minmax(12rem, 1.4fr) minmax(18rem, 34rem) minmax(max-content, 1fr);
+      /* the centre's max is a share, not 34rem: a fixed max grows to its limit before any fr column gets
+         room, which left the title column at its 12rem floor and squeezed the title to a sliver */
+      grid-template-columns: minmax(12rem, 1fr) minmax(18rem, 1fr) minmax(max-content, 1fr);
     }
   }
   /* narrow windows (the app's minimum is 720px). The three minimums plus spacing fit in the window:

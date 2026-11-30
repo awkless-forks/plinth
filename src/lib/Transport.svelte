@@ -17,7 +17,7 @@
     class:on={player.shuffle}
     aria-pressed={player.shuffle}
     aria-label="Shuffle"
-    data-tip="Shuffle (S)"
+    data-tip="Shuffle {player.shuffle ? 'on' : 'off'} (S)"
     onclick={toggleShuffle}
   >
     <Shuffle size={16} />
@@ -39,7 +39,7 @@
       ><SkipForward size={20} fill="currentColor" /></button
     >
   </div>
-  <button class="icon end" class:on={player.repeat !== "off"} aria-label="Repeat: {player.repeat}" data-tip="Repeat (R)" onclick={cycleRepeat}>
+  <button class="icon end" class:on={player.repeat !== "off"} aria-label="Repeat: {player.repeat}" data-tip="Repeat: {player.repeat} (R)" onclick={cycleRepeat}>
     {#if player.repeat === "one"}<Repeat1 size={16} />{:else}<Repeat size={16} />{/if}
   </button>
 </div>

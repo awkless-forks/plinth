@@ -1,9 +1,8 @@
 <script lang="ts">
-  import LinkIcon from "@lucide/svelte/icons/link";
   import { dl, download } from "$lib/downloader.svelte";
 </script>
 
-<!-- outlined, where the library search beside it is filled: form keeps the two apart without a second hue -->
+<!-- YouTube red marks this as the download box, not the library search beside it -->
 <form
   class="yt"
   onsubmit={(e) => {
@@ -11,8 +10,14 @@
     download();
   }}
 >
-  <LinkIcon size={16} aria-hidden="true" />
+  <!-- the YouTube play-button mark names the box; the input's aria-label says it in words -->
+  <label class="yt-label" for="yt-url">
+    <svg width="22" height="16" viewBox="0 0 22 16" aria-hidden="true"
+      ><rect width="22" height="16" rx="4.5" fill="currentColor" /><path d="M9 4.5v7l6-3.5z" fill="#fff" /></svg
+    >
+  </label>
   <input
+    id="yt-url"
     type="url"
     placeholder="Paste a video link"
     aria-label="YouTube URL to strip audio from"
@@ -32,17 +37,23 @@
     height: 36px;
     box-sizing: border-box;
     padding: 0 4px 0 14px;
-    border: 1px solid var(--control);
+    border: 1px solid var(--yt);
     border-radius: 999px;
-    background: var(--ground);
+    background: color-mix(in srgb, var(--yt) 7%, var(--ground));
   }
-  /* the outline is the only thing that changes on focus, so it stays inside the palette */
   .yt:focus-within {
-    border-color: var(--text);
+    outline: 2px solid var(--yt);
+    outline-offset: 1px;
   }
   .yt :global(svg) {
     flex: none;
-    color: var(--text);
+    color: var(--yt);
+  }
+  /* names the box, so a pasted link is plainly a YouTube download and not a library search */
+  .yt-label {
+    display: flex;
+    flex: none;
+    color: var(--yt);
   }
   .yt input {
     flex: 1;
@@ -61,7 +72,7 @@
     padding: 0 12px;
     border: none;
     border-radius: 999px;
-    background: var(--primary);
+    background: var(--primary); /* the action stays the app's own filled button; the red only names the box */
     color: var(--on-primary);
     font-weight: 600;
     cursor: pointer;

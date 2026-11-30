@@ -10,7 +10,7 @@
     {#if !player.volume}<VolumeX size={20} />{:else if player.volume < 0.5}<Volume1 size={20} />{:else}<Volume2 size={20} />{/if}
   </button>
   <!-- a range input draws no pseudo-elements, so the tip hangs on this wrapper and shows while the slider is hovered or focused -->
-  <span class="slider" data-tip="Volume (↑/↓)" data-tip-end>
+  <span class="slider" data-tip="Volume (Shift+↑/↓)" data-tip-end>
     <input
       type="range"
       aria-label="Volume"

@@ -184,12 +184,15 @@ pub fn cached(base: &Path, t: &Track) -> (Option<Vec<u8>>, Option<Lyrics>) {
         .clone()
         .zip(t.album.clone())
         .and_then(|(a, b)| std::fs::read(cover_file(base, &a, &b)).ok());
-    let lyrics = artist
-        .map(|a| key(&[&a, &t.title, t.album.as_deref().unwrap_or("")]))
-        .and_then(|k| read_entry(base, &k))
-        .map(|e| e.lyrics)
-        .filter(Lyrics::found);
-    (art, lyrics)
+    (art, cached_lyrics(base, t))
+}
+
+/// Lyrics the cache already holds, never the network: the panel's answer when online look-ups are
+/// off. A remembered miss reads as nothing, since there is no lookup to save it for.
+pub fn cached_lyrics(base: &Path, t: &Track) -> Option<Lyrics> {
+    let artist = t.album_artist.clone().or(t.artist.clone())?;
+    let k = key(&[&artist, &t.title, t.album.as_deref().unwrap_or("")]);
+    read_entry(base, &k).map(|e| e.lyrics).filter(Lyrics::found)
 }
 
 /// Lyrics for a track, from the cache unless they are missing or were missing long enough to retry.

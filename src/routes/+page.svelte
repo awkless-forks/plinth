@@ -12,11 +12,14 @@
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import Sun from "@lucide/svelte/icons/sun";
   import Moon from "@lucide/svelte/icons/moon";
+  import Globe from "@lucide/svelte/icons/globe";
+  import GlobeLock from "@lucide/svelte/icons/globe-lock";
   import { player, play, toggle, seek, setVolume, next, prev, toggleMute, toggleShuffle, cycleRepeat, fmt } from "$lib/player.svelte";
   import { library, pick, artistOf, albumKey, group, matches, type Track } from "$lib/library.svelte";
   import { playlists, add, addSmart, setRules, rename, remove, moveTrack, favorites, type Playlist } from "$lib/playlists.svelte";
   import { smartTracks, type SmartRules } from "$lib/smart";
   import { syncPopout } from "$lib/popout.svelte";
+  import { online, toggleOnline } from "$lib/online.svelte";
   import { trackMenu } from "$lib/menu";
   import { tagEditor } from "$lib/tagEdit.svelte";
   import Download from "$lib/Download.svelte";
@@ -234,6 +237,17 @@
     </label>
     <Download />
     <div class="top-actions">
+      <button
+        class="icon"
+        onclick={toggleOnline}
+        aria-pressed={online.enabled}
+        aria-label={online.enabled ? "Online lookups on" : "Online lookups off"}
+        data-tip={online.enabled ? "Online lookups on" : "Online lookups off"}
+        data-tip-below
+        data-tip-end
+      >
+        {#if online.enabled}<Globe size={16} />{:else}<GlobeLock size={16} />{/if}
+      </button>
       <button
         class="icon"
         onclick={toggleTheme}

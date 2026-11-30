@@ -563,6 +563,17 @@ async fn fetch_lyrics(app: AppHandle, path: String) -> Result<Option<online::Lyr
     online::fetch_lyrics(&base, &t).await
 }
 
+/// Lyrics already cached for a track, with no request made: what the panel shows when online look-ups
+/// are switched off.
+#[tauri::command]
+async fn cached_lyrics(app: AppHandle, path: String) -> Result<Option<online::Lyrics>, String> {
+    let base = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let t = read_track(Path::new(&path));
+    tauri::async_runtime::spawn_blocking(move || online::cached_lyrics(&base, &t))
+        .await
+        .map_err(|e| e.to_string())
+}
+
 /// Album art from the Cover Art Archive, cached per album and returned as a data URL.
 #[tauri::command]
 async fn fetch_cover(app: AppHandle, path: String) -> Result<Option<String>, String> {
@@ -905,6 +916,7 @@ pub fn run() {
             cached_tracks,
             cover_art,
             fetch_lyrics,
+            cached_lyrics,
             fetch_cover,
             cached_online,
             save_online_tags,

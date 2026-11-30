@@ -5,7 +5,7 @@
   import MicVocal from "@lucide/svelte/icons/mic-vocal";
   import { player, playAt, playQueued, fmt, seek } from "$lib/player.svelte";
   import { library, coverOf, fetchedArt, type Track } from "$lib/library.svelte";
-  import { ensureCover, lyricsOf, type FetchedLyrics } from "$lib/online.svelte";
+  import { ensureCover, lyricsOf, online, type FetchedLyrics } from "$lib/online.svelte";
   import { isFavorite, toggleFavorite } from "$lib/playlists.svelte";
   import { lineAt, parseLrc } from "$lib/lrc";
   import SeekBar from "$lib/SeekBar.svelte";
@@ -68,6 +68,7 @@
   $effect(() => {
     const path = player.track;
     const open = lyricsOpen;
+    const on = online.enabled; // flipping the switch re-answers: cache only, or a real look-up
     lyrics = null;
     loadingLyrics = false;
     if (!path || !open) return;
@@ -176,7 +177,7 @@
           <!-- synced lines that didn't parse still read better than nothing -->
           <div class="plain">{lyrics.plain ?? lyrics.synced}</div>
         {:else}
-          <p class="empty">No lyrics found.</p>
+          <p class="empty">{online.enabled ? "No lyrics found." : "Online lookups are off."}</p>
         {/if}
       </div>
       {:else}

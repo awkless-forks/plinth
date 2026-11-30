@@ -11,7 +11,7 @@
     download();
   }}
 >
-  <label class="yt-label" for="yt-url"><LinkIcon size={16} aria-hidden="true" /><span class="wide">YouTube</span></label>
+  <label class="yt-label" for="yt-url"><LinkIcon size={16} aria-hidden="true" /><span class="yt-word">YouTube</span></label>
   <input
     id="yt-url"
     type="url"
@@ -78,6 +78,13 @@
   .yt button:focus-visible {
     outline: 2px solid var(--text);
     outline-offset: 2px;
+  }
+  /* the label word needs the most room, so it goes first: below this the header also holds the
+     online and theme buttons, and the word would cut the link's placeholder short */
+  @media (max-width: 1100px) {
+    .yt-word {
+      display: none;
+    }
   }
   /* narrow windows: the verb alone leaves the link room to show */
   @media (max-width: 900px) {

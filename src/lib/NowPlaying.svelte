@@ -68,12 +68,13 @@
   $effect(() => {
     const path = player.track;
     const open = lyricsOpen;
-    const on = online.enabled; // flipping the switch re-answers: cache only, or a real look-up
+    const on = online.enabled; // read here so flipping the switch re-answers the panel
     lyrics = null;
     loadingLyrics = false;
     if (!path || !open) return;
-    // cached lyrics answer at once: only a real wait shows the loading line, so it doesn't flicker
-    const wait = setTimeout(() => (loadingLyrics = true), 100);
+    // off is a cache read, which answers at once; only a real wait for the network is called a
+    // look-up, so the loading line doesn't flicker on a cached answer
+    const wait = setTimeout(() => (loadingLyrics = on), 100);
     // the track moved on or the panel closed: a late answer must not land on another song
     lyricsOf(path).then((l) => {
       clearTimeout(wait);

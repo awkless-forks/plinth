@@ -84,6 +84,31 @@ fn lucene(s: &str) -> String {
     s.replace('\\', "\\\\").replace('"', "\\\"")
 }
 
+/// The credit and title to look up by: the frontend's cleaned names when it sent any, the tags
+/// otherwise. A download's tags are the video's own words, which no lyric sheet or search matches.
+fn names(t: &Track, artist: Option<&str>, title: Option<&str>) -> (String, String) {
+    let own = |v: Option<&str>| v.map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
+    let artist = own(artist).or_else(|| t.album_artist.clone().or(t.artist.clone())).unwrap_or_default();
+    (artist, own(title).unwrap_or_else(|| t.title.clone()))
+}
+
+/// The MusicBrainz release search: quoting keeps "AC/DC" or "Greatest Hits: 2" from changing what
+/// the query means.
+fn release_query(artist: &str, album: &str) -> String {
+    format!("release:\"{}\" AND artist:\"{}\"", lucene(album), lucene(artist))
+}
+
+/// The recording search for art: a track with no album tag has no release to look up, only a song.
+fn recording_query(artist: &str, title: &str) -> String {
+    format!("recording:\"{}\" AND artist:\"{}\"", lucene(title), lucene(artist))
+}
+
+/// Cover cache key for a song with no album: its credit and cleaned title, framed apart from an
+/// album of the same name so a stray download never stands in for that album's art.
+fn recording_key(artist: &str, title: &str) -> String {
+    key(&["recording", artist, title])
+}
+
 /// The bytes' own picture type: cover art archive answers JPEG, but the tag must say what is there.
 pub fn image_mime(bytes: &[u8]) -> MimeType {
     if bytes.starts_with(&[0x89, b'P', b'N', b'G']) { MimeType::Png } else { MimeType::Jpeg }
@@ -169,12 +194,25 @@ fn cover_file(base: &Path, artist: &str, album: &str) -> PathBuf {
     base.join("covers").join(format!("{}.jpg", key(&[artist, album])))
 }
 
-/// Cached art for an album, as the data URL the webview takes. Never touches the network: this is
-/// what `cover_art` falls back to when the file and its folder have nothing.
-pub fn cached_cover(base: &Path, t: &Track) -> Option<String> {
-    let artist = t.album_artist.as_ref().or(t.artist.as_ref())?;
-    let album = t.album.as_ref()?;
-    std::fs::read(cover_file(base, artist, album)).ok().map(|b| data_url(&b))
+/// A song's own art, where one with no album tag keeps it: filed under its cleaned names.
+fn recording_file(base: &Path, artist: &str, title: &str) -> PathBuf {
+    base.join("covers").join(format!("{}.jpg", recording_key(artist, title)))
+}
+
+/// Cached art for a track, as the data URL the webview takes. Never touches the network: this is
+/// what `cover_art` falls back to when the file and its folder have nothing. An album-less track
+/// reads its recording's cache, which is keyed by the same cleaned names the look-up used.
+pub fn cached_cover(base: &Path, t: &Track, artist: Option<&str>, title: Option<&str>) -> Option<String> {
+    match t.album.as_ref().filter(|a| !a.trim().is_empty()) {
+        Some(album) => {
+            let artist = t.album_artist.as_ref().or(t.artist.as_ref())?;
+            std::fs::read(cover_file(base, artist, album)).ok().map(|b| data_url(&b))
+        }
+        None => {
+            let (artist, title) = names(t, artist, title);
+            std::fs::read(recording_file(base, &artist, &title)).ok().map(|b| data_url(&b))
+        }
+    }
 }
 
 /// What the cache already holds for a track: fetched art bytes and lyrics, either or neither.
@@ -196,12 +234,20 @@ pub fn cached_lyrics(base: &Path, t: &Track) -> Option<Lyrics> {
 }
 
 /// Lyrics for a track, from the cache unless they are missing or were missing long enough to retry.
-pub async fn fetch_lyrics(base: &Path, t: &Track) -> Result<Option<Lyrics>, String> {
-    let artist = t.album_artist.clone().or(t.artist.clone()).unwrap_or_default();
-    if artist.trim().is_empty() || t.title.trim().is_empty() {
+/// The override names only steer the search: the cache stays keyed by the tags, so the tag editor's
+/// "Save into file" reads back whatever this fetched.
+pub async fn fetch_lyrics(
+    base: &Path,
+    t: &Track,
+    artist: Option<&str>,
+    title: Option<&str>,
+) -> Result<Option<Lyrics>, String> {
+    let tags_artist = t.album_artist.clone().or(t.artist.clone()).unwrap_or_default();
+    let (artist, title) = names(t, artist, title);
+    if artist.trim().is_empty() || title.trim().is_empty() {
         return Ok(None); // nothing to look it up by
     }
-    let k = key(&[&artist, &t.title, t.album.as_deref().unwrap_or("")]);
+    let k = key(&[&tags_artist, &t.title, t.album.as_deref().unwrap_or("")]);
     if let Some(e) = read_entry(base, &k) {
         if e.lyrics.found() {
             return Ok(Some(e.lyrics));
@@ -210,7 +256,7 @@ pub async fn fetch_lyrics(base: &Path, t: &Track) -> Result<Option<Lyrics>, Stri
             return Ok(None);
         }
     }
-    let found = lrclib(&artist, &t.title, t.album.as_deref(), t.secs).await?;
+    let found = lrclib(&artist, &title, t.album.as_deref(), t.secs).await?;
     write_entry(base, &k, &found)?;
     Ok(found.found().then_some(found))
 }
@@ -263,26 +309,43 @@ struct Release {
     id: String,
 }
 
+#[derive(Deserialize)]
+struct RecordingSearch {
+    recordings: Vec<Recording>,
+}
+
+#[derive(Deserialize)]
+struct Recording {
+    #[serde(default)]
+    releases: Vec<Release>,
+}
+
 /// Album art from the Cover Art Archive, found through a MusicBrainz release search; cached per
-/// album and handed back as a data URL.
-pub async fn fetch_cover(base: &Path, t: &Track) -> Result<Option<String>, String> {
-    let artist = t.album_artist.clone().or(t.artist.clone()).unwrap_or_default();
+/// album and handed back as a data URL. With no album tag the song itself is the search.
+pub async fn fetch_cover(
+    base: &Path,
+    t: &Track,
+    artist: Option<&str>,
+    title: Option<&str>,
+) -> Result<Option<String>, String> {
     let Some(album) = t.album.clone().filter(|a| !a.trim().is_empty()) else {
-        return Ok(None); // a stray download has no album to look up
+        let (artist, title) = names(t, artist, title);
+        return recording_cover(base, &artist, &title).await; // a stray download has no album to look up
     };
-    if artist.trim().is_empty() {
+    let tag_artist = t.album_artist.clone().or(t.artist.clone()).unwrap_or_default();
+    if tag_artist.trim().is_empty() {
         return Ok(None);
     }
-    if let Some(url) = cached_cover(base, t) {
+    if let Some(url) = cached_cover(base, t, artist, title) {
         return Ok(Some(url));
     }
-    let miss = base.join("covers").join(format!("{}.none", key(&[&artist, &album])));
+    let miss = base.join("covers").join(format!("{}.none", key(&[&tag_artist, &album])));
     if let Ok(text) = std::fs::read_to_string(&miss) {
         if text.trim().parse().is_ok_and(|s| miss_fresh(s, now())) {
             return Ok(None);
         }
     }
-    let Some(bytes) = coverart(&artist, &album).await? else {
+    let Some(bytes) = coverart(&tag_artist, &album).await? else {
         // best effort: a cache that can't be written only means the next play asks again
         if let Some(dir) = miss.parent() {
             let _ = std::fs::create_dir_all(dir);
@@ -290,7 +353,7 @@ pub async fn fetch_cover(base: &Path, t: &Track) -> Result<Option<String>, Strin
         let _ = std::fs::write(&miss, now().to_string());
         return Ok(None);
     };
-    let file = cover_file(base, &artist, &album);
+    let file = cover_file(base, &tag_artist, &album);
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("Could not make {}: {e}", dir.display()))?;
     }
@@ -298,19 +361,69 @@ pub async fn fetch_cover(base: &Path, t: &Track) -> Result<Option<String>, Strin
     Ok(Some(data_url(&bytes)))
 }
 
+/// Art for a song with no album tag, found through a MusicBrainz recording search and cached by its
+/// credit and title, with a miss of its own: one stray download never stands in for an album.
+async fn recording_cover(base: &Path, artist: &str, title: &str) -> Result<Option<String>, String> {
+    if artist.trim().is_empty() || title.trim().is_empty() {
+        return Ok(None);
+    }
+    let file = recording_file(base, artist, title);
+    if let Ok(bytes) = std::fs::read(&file) {
+        return Ok(Some(data_url(&bytes)));
+    }
+    let miss = file.with_extension("none");
+    if let Ok(text) = std::fs::read_to_string(&miss) {
+        if text.trim().parse().is_ok_and(|s| miss_fresh(s, now())) {
+            return Ok(None);
+        }
+    }
+    let Some(bytes) = recordingart(artist, title).await? else {
+        if let Some(dir) = miss.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::write(&miss, now().to_string());
+        return Ok(None);
+    };
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("Could not make {}: {e}", dir.display()))?;
+    }
+    let _ = std::fs::write(&file, &bytes);
+    Ok(Some(data_url(&bytes)))
+}
+
 async fn coverart(artist: &str, album: &str) -> Result<Option<Vec<u8>>, String> {
-    // quoting keeps "AC/DC" or "Greatest Hits: 2" from changing what the query means
-    let query = format!("release:\"{}\" AND artist:\"{}\"", lucene(album), lucene(artist));
     slot().await;
-    let url = format!("https://musicbrainz.org/ws/2/release/?query={}&fmt=json&limit=5", encode(&query));
+    let url = format!("https://musicbrainz.org/ws/2/release/?query={}&fmt=json&limit=5", encode(&release_query(artist, album)));
     let Some(r) = get(&url).await? else {
         return Ok(None);
     };
     let found: ReleaseSearch = r.json().await.map_err(|e| format!("MusicBrainz answer: {e}"))?;
-    // the best match may have no art; the next release of the same album often does
-    for release in found.releases.iter().take(5) {
+    let ids: Vec<&str> = found.releases.iter().map(|r| r.id.as_str()).collect();
+    front_cover(&ids).await
+}
+
+/// The recording search: a song's own releases are where its art lives, often on one of them only.
+async fn recordingart(artist: &str, title: &str) -> Result<Option<Vec<u8>>, String> {
+    slot().await;
+    let url = format!("https://musicbrainz.org/ws/2/recording/?query={}&fmt=json&limit=5", encode(&recording_query(artist, title)));
+    let Some(r) = get(&url).await? else {
+        return Ok(None);
+    };
+    let found: RecordingSearch = r.json().await.map_err(|e| format!("MusicBrainz answer: {e}"))?;
+    let ids: Vec<&str> = found
+        .recordings
+        .iter()
+        .flat_map(|r| r.releases.iter())
+        .map(|r| r.id.as_str())
+        .collect();
+    front_cover(&ids).await
+}
+
+/// The first release among these with a front image: the best match may have no art, the next one often does.
+async fn front_cover(releases: &[&str]) -> Result<Option<Vec<u8>>, String> {
+    for id in releases.iter().take(5) {
         slot().await;
-        let url = format!("https://coverartarchive.org/release/{}/front-500", encode(&release.id));
+        let url = format!("https://coverartarchive.org/release/{}/front-500", encode(id));
         if let Some(r) = get(&url).await? {
             let bytes = r.bytes().await.map_err(|e| format!("Cover art answer: {e}"))?;
             if !bytes.is_empty() {
@@ -372,6 +485,51 @@ mod tests {
         assert_eq!(lucene("Say \"Hello\" \\ back"), "Say \\\"Hello\\\" \\\\ back");
     }
 
+    fn track(artist: Option<&str>, title: &str, album: Option<&str>) -> Track {
+        Track {
+            path: "/music/song.mp3".into(),
+            title: title.into(),
+            artist: artist.map(Into::into),
+            album_artist: None,
+            album: album.map(Into::into),
+            track_no: None,
+            disc: None,
+            year: None,
+            secs: 0.0,
+            added: 0,
+        }
+    }
+
+    #[test]
+    fn lookups_search_by_the_cleaned_names_when_given() {
+        let t = track(Some("Band - Song (Official Video)"), "", None);
+        // the frontend's pair wins over the tags, which are only the video's own words
+        assert_eq!(names(&t, Some("Band"), Some("Song")), ("Band".into(), "Song".into()));
+        // blank or missing overrides fall back to the tags, one part at a time
+        assert_eq!(names(&t, None, Some("Song")), ("Band - Song (Official Video)".into(), "Song".into()));
+        assert_eq!(names(&t, Some("  "), Some("")), ("Band - Song (Official Video)".into(), "".into()));
+        // no artist anywhere is an empty credit, never a panic
+        assert_eq!(names(&track(None, "Song", None), None, None).0, "");
+    }
+
+    #[test]
+    fn search_queries_quote_what_the_user_named() {
+        // the same fields the requests carry, escaping what would otherwise change the query
+        assert_eq!(release_query("AC/DC", "Back in Black"), "release:\"Back in Black\" AND artist:\"AC/DC\"");
+        assert_eq!(
+            recording_query("Guns N' Roses", "Say \"Hello\""),
+            "recording:\"Say \\\"Hello\\\"\" AND artist:\"Guns N' Roses\""
+        );
+    }
+
+    #[test]
+    fn a_recording_key_keeps_apart_from_an_album_of_that_name() {
+        // a song cached by its own name must not read an album's art, or stand in for it
+        assert_eq!(recording_key("Nirvana", "Come As You Are"), recording_key("nirvana", " come as you are "));
+        assert_ne!(recording_key("Nirvana", "Nevermind"), key(&["Nirvana", "Nevermind"]));
+        assert_ne!(recording_key("Nirvana", "Come As You Are"), recording_key("Nirvana", "Something Else"));
+    }
+
     /// The real services, to prove the URLs, the parsing and the cache layout still line up:
     /// `cd src-tauri && cargo test -- --ignored`
     #[test]
@@ -399,16 +557,29 @@ mod tests {
                 secs: 219.0,
                 added: 0,
             };
-            let got = fetch_lyrics(&dir, &t).await.unwrap().expect("lyrics");
+            let got = fetch_lyrics(&dir, &t, None, None).await.unwrap().expect("lyrics");
             assert!(got.plain.is_some() && got.synced.is_some());
             assert!(entry_file(&dir, &key(&["Nirvana", "Come As You Are", "Nevermind"])).is_file());
             // second call is the cache: no network, same answer
-            assert_eq!(fetch_lyrics(&dir, &t).await.unwrap().unwrap(), got);
-            let url = fetch_cover(&dir, &t).await.unwrap().expect("cover");
+            assert_eq!(fetch_lyrics(&dir, &t, None, None).await.unwrap().unwrap(), got);
+            let url = fetch_cover(&dir, &t, None, None).await.unwrap().expect("cover");
             assert!(url.starts_with("data:image/jpeg;base64,"));
             assert!(cover_file(&dir, "Nirvana", "Nevermind").is_file());
             assert_eq!(cached(&dir, &t).0.map(|b| data_url(&b)), Some(url));
             assert_eq!(cached(&dir, &t).1, Some(got));
+
+            // a download with no album, searched by recording with the frontend's cleaned names,
+            // cached apart from any album of the same name
+            let loose = Track {
+                album: None,
+                title: "Nirvana - Come As You Are (Official Video)".into(),
+                artist: None,
+                ..t.clone()
+            };
+            let (artist, title) = names(&loose, Some("Nirvana"), Some("Come As You Are"));
+            assert_eq!(recording_key(&artist, &title), recording_key("Nirvana", "Come As You Are"));
+            let art = recordingart(&artist, &title).await.unwrap();
+            assert!(art.is_some_and(|b| b.len() > 1000));
             // and the write path takes them, leaving the rest of the tags alone
             let art = cached(&dir, &t).0.unwrap();
             let lyr = cached(&dir, &t).1.unwrap();

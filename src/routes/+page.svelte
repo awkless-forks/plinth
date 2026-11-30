@@ -71,6 +71,8 @@
     ["playlists", "Playlists", ListMusic, playlists.playlists.length],
   ] as const);
 
+  let viewLabel = $derived(nav.find(([v]) => v === view)?.[1] ?? "Tracks");
+
   // playlists store paths; a file that left the library still shows, so row indexes stay right
   let byPath = $derived(new Map(library.tracks.map((t) => [t.path, t])));
   const missing = (path: string): Track => ({
@@ -295,7 +297,10 @@
     {/if}
     <button class="switcher" class:choose={!library.folder} onclick={pick} data-tip={library.folder ? `Change music folder (${library.folder})` : "Choose your music folder"}>
       <Folder size={16} />
-      <span class="cell">{folderName ?? "Choose music folder"}</span>
+      <span class="folder">
+        <span class="folder-label">{library.folder ? "Music folder · change" : "Music folder"}</span>
+        <span class="cell">{folderName ?? "Choose music folder"}</span>
+      </span>
     </button>
   </nav>
 
@@ -308,7 +313,7 @@
     {#if !library.folder}
       <div class="title-row">
         <div>
-          <h1>Tracks</h1>
+          <h1>{viewLabel}</h1>
           <p class="meta">No library yet</p>
         </div>
       </div>
@@ -597,6 +602,15 @@
   }
   .switcher:hover {
     color: var(--text);
+  }
+  .folder {
+    display: grid;
+    min-width: 0;
+  }
+  .folder-label {
+    font-size: var(--fs-small);
+    font-weight: 400;
+    color: var(--faint);
   }
   .switcher:focus-visible {
     outline: 2px solid var(--accent);

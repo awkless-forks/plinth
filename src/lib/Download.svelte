@@ -11,8 +11,9 @@
     download();
   }}
 >
-  <LinkIcon size={16} aria-hidden="true" />
+  <label class="yt-label" for="yt-url"><LinkIcon size={16} aria-hidden="true" /><span class="wide">YouTube</span></label>
   <input
+    id="yt-url"
     type="url"
     placeholder="Paste a video link"
     aria-label="YouTube URL to strip audio from"
@@ -43,6 +44,14 @@
   .yt :global(svg) {
     flex: none;
     color: var(--text);
+  }
+  /* names the box, so a pasted link is plainly a YouTube download and not a library search */
+  .yt-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+    font-weight: 600;
   }
   .yt input {
     flex: 1;

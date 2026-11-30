@@ -12,44 +12,63 @@
     empty = "No tracks.",
     onmenu,
     onmove,
+    albumView = false,
   }: {
     tracks: Track[];
     empty?: string;
     onmenu?: (t: Track, index: number) => void;
-    onmove?: (from: number, to: number) => void; // set = playlist: ≡ handles, row numbers instead of track numbers
+    onmove?: (from: number, to: number) => void; // set = playlist: ≡ handles, row numbers
+    albumView?: boolean; // set = single album: tag track numbers, no artist/album columns (both are in the title)
   } = $props();
 
-  const columns: [string, (t: Track) => string | number | null, boolean][] = [
-    ["Title", (t) => t.title, false],
-    ["Artist", (t) => t.artist ?? artistOf(t), false],
-    ["Album", (t) => t.album, false],
-    ["Year", (t) => t.year, true],
-    ["Time", (t) => t.secs || null, true],
+  // each column carries its own label, sort key and cell text, so dropping one leaves the header and
+  // the rows in step: they both walk this same array
+  type Column = {
+    label: string;
+    sort: (t: Track) => string | number | null;
+    text: (t: Track) => string | number;
+    num?: boolean;
+    id?: boolean; // the title column keeps the full ink
+    inAlbum?: boolean; // kept in the single-album view, where artist and album would only repeat the title
+  };
+  const allColumns: Column[] = [
+    { label: "Title", sort: (t) => t.title, text: (t) => t.title, id: true, inAlbum: true },
+    { label: "Artist", sort: (t) => t.artist ?? artistOf(t), text: (t) => t.artist ?? artistOf(t) },
+    { label: "Album", sort: (t) => t.album, text: (t) => t.album ?? "—" },
+    { label: "Year", sort: (t) => t.year, text: (t) => t.year ?? "—", num: true, inAlbum: true },
+    { label: "Time", sort: (t) => t.secs || null, text: (t) => (t.secs ? fmt(t.secs) : "—"), num: true, inAlbum: true },
   ];
-  let sort = $state<{ col: number; dir: "asc" | "desc" } | null>(null);
-  // first click ascending, second descending, third back to the list's own order
-  function sortOn(col: number) {
+  const columns = $derived(albumView ? allColumns.filter((c) => c.inAlbum) : allColumns);
+  // set on the .row elements themselves: an inline custom property outranks the narrow-window
+  // override that src/app.css puts on .row, so the album grid holds at every width
+  const albumCols = "2.5rem 1fr 5rem 5rem";
+  let sort = $state<{ col: string; dir: "asc" | "desc" } | null>(null);
+  // first click ascending, second descending, third back to the list's own order.
+  // keyed by label, not index: the album view drops columns, so an index would point at a different
+  // column after a drill-in changes the list
+  function sortOn(col: string) {
     if (sort?.col !== col) sort = { col, dir: "asc" };
     else sort = sort.dir === "asc" ? { col, dir: "desc" } : null;
   }
   // a playlist's order is its drag order, so it never sorts
-  let shown = $derived(sort && !onmove ? sortBy(tracks, columns[sort.col][1], sort.dir) : tracks);
+  let sortCol = $derived(columns.find((c) => c.label === sort?.col));
+  let shown = $derived(sortCol && !onmove ? sortBy(tracks, sortCol.sort, sort!.dir) : tracks);
   let paths = $derived(shown.map((t) => t.path));
   // a right-click (or ctrl-click) can also fire a click, which played the song;
   // skip clicks until the next real pointer press or key press
   let menued = false;
 </script>
 
-<div class="row head" class:handles={onmove}>
+<div class="row head" class:handles={onmove} style:--cols={albumView ? albumCols : null}>
   <span class="num">#</span>
-  {#each columns as [label, , isNum], c}
+  {#each columns as col}
     {#if onmove}
-      <span class:num={isNum}>{label}</span>
+      <span class:num={col.num}>{col.label}</span>
     {:else}
-      <span class:num={isNum} role="columnheader" aria-sort={sort?.col === c ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}>
-        <button class="sort" class:num={isNum} onclick={() => sortOn(c)}>
-          {label}
-          {#if sort?.col === c}{#if sort.dir === "asc"}<ArrowUp size={12} />{:else}<ArrowDown size={12} />{/if}{/if}
+      <span class:num={col.num} role="columnheader" aria-sort={sort?.col === col.label ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}>
+        <button class="sort" class:num={col.num} onclick={() => sortOn(col.label)}>
+          {col.label}
+          {#if sort?.col === col.label}{#if sort.dir === "asc"}<ArrowUp size={12} />{:else}<ArrowDown size={12} />{/if}{/if}
         </button>
       </span>
     {/if}
@@ -66,6 +85,7 @@
     <button
       class="row"
       class:active={t.path === player.track}
+      style:--cols={albumView ? albumCols : null}
       onpointerdown={(e) => (menued = e.button !== 0 || e.ctrlKey)}
       onkeydown={() => (menued = false)}
       onclick={() => !menued && play(t.path, paths, i)}
@@ -77,15 +97,13 @@
       }}
     >
       <span class="num">
-        {#if player.state === "playing" && t.path === player.track}<AudioLines size={14} aria-label="Playing" />{:else}{onmove
-            ? i + 1
-            : (t.track_no ?? i + 1)}{/if}
+        {#if player.state === "playing" && t.path === player.track}<AudioLines size={14} aria-label="Playing" />{:else}{albumView
+            ? (t.track_no ?? i + 1)
+            : i + 1}{/if}
       </span>
-      <span class="cell id">{t.title}</span>
-      <span class="cell">{t.artist ?? artistOf(t)}</span>
-      <span class="cell">{t.album ?? "—"}</span>
-      <span class="num">{t.year ?? "—"}</span>
-      <span class="num">{t.secs ? fmt(t.secs) : "—"}</span>
+      {#each columns as col}
+        <span class:cell={!col.num} class:num={col.num} class:id={col.id}>{col.text(t)}</span>
+      {/each}
     </button>
   </div>
 {:else}

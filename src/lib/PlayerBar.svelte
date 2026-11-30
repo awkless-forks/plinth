@@ -15,7 +15,7 @@
   let { onopen, onnowplaying }: { onopen: (t: Track, kind: "albums" | "artists") => void; onnowplaying: () => void } = $props();
 
   let current = $derived(library.tracks.find((t) => t.path === player.track));
-  let title = $derived(current?.title ?? (player.track ? "—" : "Nothing Playing..."));
+  let title = $derived(current?.title ?? (player.track ? "—" : "Not playing"));
   let fav = $derived(isFavorite(player.track));
 
   let queueOpen = $state(false);
@@ -46,11 +46,25 @@
 <footer>
   <div class="now">
     <!-- same size with or without art, so the bar keeps its height while a cover loads -->
-    <button class="cover" aria-label="Open Now Playing" disabled={!player.track} onclick={onnowplaying}>
-      {#if cover}<img src={cover} alt="" />{:else}<ImageIcon size={32} strokeWidth={1.5} />{/if}
+    <button
+      class="cover"
+      aria-label="Open Now Playing"
+      data-tip="Now Playing"
+      disabled={!player.track}
+      onclick={onnowplaying}
+    >
+      {#if cover}<img src={cover} alt="" />{:else}<ImageIcon size={32} strokeWidth={1.25} />{/if}
     </button>
     <div class="meta">
-      <button class="title" class:fade={overflow} title={current ? title : undefined} disabled={!current?.album} onclick={() => current && onopen(current, "albums")} bind:clientWidth={titleW}>
+      <button
+        class="title"
+        class:idle={!player.track}
+        class:fade={overflow}
+        title={current ? title : undefined}
+        disabled={!current?.album}
+        onclick={() => current && onopen(current, "albums")}
+        bind:clientWidth={titleW}
+      >
         <div class="marquee" class:scrolling={overflow}>
           <span bind:clientWidth={textW}>{title}</span>
           {#if overflow}
@@ -58,7 +72,10 @@
           {/if}
         </div>
       </button>
-      <button class="artist cell" disabled={!current} onclick={() => current && onopen(current, "artists")}>{current?.artist ?? "No artist"}</button>
+      <!-- idle has no artist line, so "Not playing" centres on the cover -->
+      {#if player.track}
+        <button class="artist cell" disabled={!current} onclick={() => current && onopen(current, "artists")}>{current?.artist ?? "No artist"}</button>
+      {/if}
     </div>
     <button
       class="icon"
@@ -77,15 +94,19 @@
   </div>
 
   <div class="side">
-    <button class="icon" aria-label="Open popout player" data-tip="Mini player: keep the controls in a small window" onclick={() => invoke("open_popout")}><PictureInPicture2 size={20} /></button>
+    <button class="icon" aria-label="Open mini player" data-tip="Mini player: small window that stays on top" onclick={() => invoke("open_popout")}
+      ><PictureInPicture2 size={20} /></button
+    >
     <div class="queue-box" bind:this={queueBox}>
       <button
         class="btn queue-btn"
         bind:this={queueBtn}
         aria-expanded={queueOpen}
-        data-tip={queueOpen ? undefined : "Songs coming up next"}
+        aria-label="Queue, {upcoming()} up next"
+        data-tip="Queue: what plays next"
+        data-tip-end
         onclick={() => (queueOpen = !queueOpen)}
-        ><ListMusic size={18} /> Queue · {upcoming()}</button
+        ><ListMusic size={18} /><span class="queue-word">Queue · </span>{upcoming()}</button
       >
       {#if queueOpen}<QueuePopover onclose={closeQueue} />{/if}
     </div>
@@ -126,7 +147,7 @@
     display: grid;
     place-items: center;
     border-radius: 4px;
-    overflow: hidden;
+    /* no clipping here: the tip hangs outside the button, and the art rounds its own corners */
     background: var(--surface);
     color: var(--faint);
   }
@@ -136,6 +157,7 @@
   .cover img {
     width: 100%;
     height: 100%;
+    border-radius: 4px;
     object-fit: cover;
   }
   .meta {
@@ -155,6 +177,11 @@
   }
   .title:disabled {
     cursor: default;
+  }
+  /* nothing loaded: the placeholder sits back instead of shouting like a song title */
+  .title.idle {
+    color: var(--muted);
+    font-weight: 500;
   }
   /* soft edge shows the title runs on; hovering holds it still to read */
   .title.fade {
@@ -219,19 +246,38 @@
   .marquee.scrolling span {
     margin-right: 3rem;
   }
-  /* the default window is 1000px wide: the title gets the room before the fixed-width centre does */
+  /* the default window is 1000px wide: the title gets the room before the fixed-width centre does.
+     The centre's floor is 18rem, not 12rem, because that is the least the transport lays out in: shuffle,
+     previous, play, next and repeat, plus the inline padding that lines those ends up with the seek bar. A
+     floor under that let the column collapse and spilled the transport over both sides. The left gives up
+     4rem here so a shrinking window reaches the narrow band without ever going under the three minimums. */
   @media (max-width: 1200px) {
     footer {
-      grid-template-columns: minmax(16rem, 1.4fr) minmax(12rem, 1fr) minmax(max-content, 1fr);
+      grid-template-columns: minmax(12rem, 1.4fr) minmax(18rem, 34rem) minmax(max-content, 1fr);
     }
   }
-  /* narrow windows (the app's minimum is 720px): a smaller cover leaves room for the title */
+  /* narrow windows (the app's minimum is 720px). The three minimums plus spacing fit in the window:
+       20 padding + 224 left + 16 gaps + 288 centre + ~146 side = 694 ≤ 720 (a three-digit queue count adds
+     ~18 and still fits). The centre's 288 is the transport's own width, which is what keeps it from spilling;
+     what is left over grows the title, which keeps ~112px for its text after the cover, gaps and heart. */
   @media (max-width: 900px) {
+    footer {
+      grid-template-columns: minmax(14rem, 1fr) minmax(18rem, 1fr) max-content;
+      gap: 8px;
+      padding: 0 10px;
+    }
+    .now {
+      gap: 10px;
+    }
     .side {
       gap: 6px;
     }
     .queue-btn {
-      padding: 0 10px;
+      padding: 0 8px;
+    }
+    /* icon and count only: the word would eat the title's room, and the aria-label still names the button */
+    .queue-word {
+      display: none;
     }
     .cover {
       width: 56px;

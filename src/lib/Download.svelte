@@ -1,160 +1,83 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
-  import SquarePlay from "@lucide/svelte/icons/square-play";
-  import { listen } from "@tauri-apps/api/event";
-  import { play } from "$lib/player.svelte";
-  import { library, load, type Track } from "$lib/library.svelte";
-
-  let { open }: { open: boolean } = $props();
-
-  let url = $state("");
-  let downloading = $state(false);
-  let dlError = $state<string | null>(null);
-  let dlPct = $state<number | null>(null); // 0..1; null = not started, 1 = converting
-  $effect(() => {
-    const un = listen<number>("download_progress", (e) => (dlPct = Math.max(dlPct ?? 0, e.payload)));
-    return () => void un.then((f) => f());
-  });
-
-  async function download() {
-    const link = url.trim();
-    if (!link || downloading) return;
-    downloading = true;
-    dlError = null;
-    dlPct = null;
-    try {
-      const t = await invoke<Track>("download_audio", { url: link, dir: library.folder });
-      if (library.folder) await load(library.folder); // sorted position + fresh tags; cache keeps it cheap
-      else library.tracks = [t, ...library.tracks.filter((x) => x.path !== t.path)]; // no folder: nothing to scan
-      url = "";
-      await play(t.path, library.tracks.map((x) => x.path));
-    } catch (e) {
-      dlError = String(e); // the Rust command returns Err(String)
-    } finally {
-      downloading = false;
-    }
-  }
+  import LinkIcon from "@lucide/svelte/icons/link";
+  import { dl, download } from "$lib/downloader.svelte";
 </script>
 
-{#if open}
-  <form
-    class="download"
-    onsubmit={(e) => {
-      e.preventDefault();
-      download();
-    }}
-  >
-    <label class="yt-label" for="yt-url"><SquarePlay size={18} aria-hidden="true" /> YouTube</label>
-    <input
-      id="yt-url"
-      type="url"
-      placeholder="Paste a YouTube link (youtube.com/watch?v=…)"
-      bind:value={url}
-      disabled={downloading}
-      {@attach (el: HTMLInputElement) => el.focus()}
-    />
-    <button type="submit" disabled={downloading || !url.trim()}>
-      {downloading ? "Downloading…" : "Download audio"}
-    </button>
-  </form>
-{/if}
-{#if downloading}
-  <div class="status" role="status">
-    {#if dlPct !== null && dlPct < 1}
-      <progress aria-label="Downloading" value={dlPct}></progress>
-      <span>Downloading… {Math.round(dlPct * 100)}%</span>
-    {:else}
-      <progress aria-label="Working"></progress>
-      <span>
-        {dlPct === null
-          ? "Fetching video info… (the first download also installs yt-dlp and ffmpeg)"
-          : "Converting to m4a…"}
-      </span>
-    {/if}
-  </div>
-{/if}
-{#if dlError}
-  <div class="status error" role="alert">
-    <span>{dlError}</span>
-    <button onclick={() => (dlError = null)} aria-label="Dismiss">×</button>
-  </div>
-{/if}
+<!-- outlined, where the library search beside it is filled: form keeps the two apart without a second hue -->
+<form
+  class="yt"
+  onsubmit={(e) => {
+    e.preventDefault();
+    download();
+  }}
+>
+  <LinkIcon size={16} aria-hidden="true" />
+  <input
+    type="url"
+    placeholder="Paste a video link"
+    aria-label="YouTube URL to strip audio from"
+    bind:value={dl.url}
+    disabled={dl.running}
+  />
+  <button type="submit" aria-label="Strip audio" disabled={dl.running || !dl.url.trim()}>Strip<span class="wide">&nbsp;audio</span></button>
+</form>
 
 <style>
-  /* YouTube red marks this as the download box, not the library search above it */
-  .download {
+  .yt {
     display: flex;
     align-items: center;
+    flex: 1 1 auto; /* takes whatever the header has left over the search pill */
     gap: 8px;
-    margin-bottom: 20px;
-    padding: 10px 12px;
-    border: 1px solid var(--yt);
-    border-radius: var(--radius-row);
-    background: color-mix(in srgb, var(--yt) 7%, var(--ground));
-  }
-  .yt-label {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex: none;
-    padding-right: 4px;
-    color: var(--yt);
-    font-weight: 600;
-  }
-  .download input {
-    flex: 1;
-    min-width: 0;
+    min-width: 16rem;
     height: 36px;
     box-sizing: border-box;
-    padding: 0 14px;
+    padding: 0 4px 0 14px;
     border: 1px solid var(--control);
     border-radius: 999px;
     background: var(--ground);
   }
-  .download input::placeholder {
-    color: var(--muted); /* darker than the default placeholder grey */
+  /* the outline is the only thing that changes on focus, so it stays inside the palette */
+  .yt:focus-within {
+    border-color: var(--text);
   }
-  .download input:focus-visible {
-    outline: 2px solid var(--yt);
-    outline-offset: 1px;
+  .yt :global(svg) {
+    flex: none;
+    color: var(--text);
   }
-  .download button {
-    height: 36px;
-    padding: 0 16px;
+  .yt input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    outline: none;
+    background: none;
+    color: var(--text);
+  }
+  .yt input::placeholder {
+    color: var(--muted);
+  }
+  .yt button {
+    flex: none;
+    height: 28px;
+    padding: 0 12px;
     border: none;
     border-radius: 999px;
-    background: var(--yt);
-    color: var(--on-yt);
+    background: var(--primary);
+    color: var(--on-primary);
     font-weight: 600;
     cursor: pointer;
   }
-  .download button:disabled {
+  .yt button:focus-visible {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+  }
+  /* narrow windows: the verb alone leaves the link room to show */
+  @media (max-width: 900px) {
+    .wide {
+      display: none;
+    }
+  }
+  .yt button:disabled {
     opacity: 0.4;
     cursor: default;
-  }
-  .status {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 8px 14px;
-    margin-bottom: 20px;
-    border-radius: var(--radius-row);
-    background: var(--surface);
-  }
-  .status progress {
-    flex: none;
-    width: 8rem;
-    accent-color: var(--accent);
-  }
-  .status span {
-    flex: 1;
-  }
-  .status.error {
-    color: var(--negative);
-  }
-  .status.error button {
-    border: none;
-    background: none;
-    cursor: pointer;
   }
 </style>

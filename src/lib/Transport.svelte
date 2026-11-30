@@ -12,17 +12,34 @@
 </script>
 
 <div class="controls" class:compact>
-  <button class="icon end" class:on={player.shuffle} aria-pressed={player.shuffle} aria-label="Shuffle" onclick={toggleShuffle}>
+  <button
+    class="icon end"
+    class:on={player.shuffle}
+    aria-pressed={player.shuffle}
+    aria-label="Shuffle"
+    data-tip="Shuffle (S)"
+    onclick={toggleShuffle}
+  >
     <Shuffle size={16} />
   </button>
   <div class="transport">
-    <button class="icon" aria-label="Previous" onclick={prev} disabled={!canPrev()}><SkipBack size={20} fill="currentColor" /></button>
-    <button class="play" aria-label={player.state === "playing" ? "Pause" : "Play"} onclick={toggle} disabled={!player.track}>
+    <button class="icon" aria-label="Previous" data-tip="Previous (P)" onclick={prev} disabled={!canPrev()}
+      ><SkipBack size={20} fill="currentColor" /></button
+    >
+    <button
+      class="play"
+      aria-label={player.state === "playing" ? "Pause" : "Play"}
+      data-tip={player.state === "playing" ? "Pause (Space)" : "Play (Space)"}
+      onclick={toggle}
+      disabled={!player.track}
+    >
       {#if player.state === "playing"}<Pause size={18} fill="currentColor" />{:else}<Play size={18} fill="currentColor" />{/if}
     </button>
-    <button class="icon" aria-label="Next" onclick={() => next()} disabled={!canNext()}><SkipForward size={20} fill="currentColor" /></button>
+    <button class="icon" aria-label="Next" data-tip="Next (N)" onclick={() => next()} disabled={!canNext()}
+      ><SkipForward size={20} fill="currentColor" /></button
+    >
   </div>
-  <button class="icon end" class:on={player.repeat !== "off"} aria-label="Repeat: {player.repeat}" onclick={cycleRepeat}>
+  <button class="icon end" class:on={player.repeat !== "off"} aria-label="Repeat: {player.repeat}" data-tip="Repeat (R)" onclick={cycleRepeat}>
     {#if player.repeat === "one"}<Repeat1 size={16} />{:else}<Repeat size={16} />{/if}
   </button>
 </div>

@@ -114,7 +114,10 @@
     {/if}
 
     {#if !player.queue.length && !rest.length}
-      <p class="empty">Nothing up next. Right-click a track and choose Add to queue.</p>
+      <p class="empty">
+        Nothing up next.
+        <span class="hint">Play a song from a list to fill the queue, or right-click a track → Add to queue.</span>
+      </p>
     {/if}
   </div>
 
@@ -220,6 +223,13 @@
   .empty {
     padding: 8px 12px;
     color: var(--muted);
+  }
+  /* the second line only explains how the queue fills, so it sits back from "Nothing up next." */
+  .hint {
+    display: block;
+    margin-top: 4px;
+    color: var(--faint);
+    font-size: var(--fs-small);
   }
   footer {
     display: flex;

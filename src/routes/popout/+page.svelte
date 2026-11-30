@@ -9,6 +9,7 @@
   import ImageIcon from "@lucide/svelte/icons/image";
   import Grip from "@lucide/svelte/icons/grip";
   import X from "@lucide/svelte/icons/x";
+  import Minus from "@lucide/svelte/icons/minus";
   import Maximize2 from "@lucide/svelte/icons/maximize-2";
   import Heart from "@lucide/svelte/icons/heart";
   import Shuffle from "@lucide/svelte/icons/shuffle";
@@ -89,34 +90,43 @@
   <div class="panel" data-tauri-drag-region>
     <div class="info" data-tauri-drag-region>
       <div class="meta">
-        <button class="title" class:fade={overflow} title={song.title} onclick={close} bind:clientWidth={titleW}>
+        <button class="title" class:idle={!song.path} class:fade={overflow} title={song.title} onclick={close} bind:clientWidth={titleW}>
           <span class="marquee" class:scrolling={overflow}>
-            <span bind:clientWidth={textW}>{song.title || "Nothing Playing..."}</span>
+            <span bind:clientWidth={textW}>{song.title || "Not playing"}</span>
             {#if overflow}<span aria-hidden="true">{song.title}</span>{/if}
           </span>
         </button>
-        <button class="artist" onclick={close}>{song.artist || "No artist"}</button>
+        <!-- idle keeps the line's height with a blank, but names no artist -->
+        <button class="artist" onclick={close}>{song.artist || "\u00a0"}</button>
       </div>
     </div>
 
     <div class="controls">
-      <button class="icon extra" class:on={song.shuffle} aria-pressed={song.shuffle} aria-label="Shuffle" onclick={() => send("shuffle")}>
+      <button
+        class="icon extra"
+        class:on={song.shuffle}
+        aria-pressed={song.shuffle}
+        aria-label="Shuffle"
+        data-tip="Shuffle"
+        onclick={() => send("shuffle")}
+      >
         <Shuffle size={16} />
       </button>
       <div class="transport">
         <span class="balance"></span>
-        <button class="icon prev" aria-label="Previous" onclick={() => send("prev")} disabled={!song.canPrev}
+        <button class="icon prev" aria-label="Previous" data-tip="Previous" onclick={() => send("prev")} disabled={!song.canPrev}
           ><SkipBack size={18} fill="currentColor" /></button
         >
         <button
           class="play"
           aria-label={playState === "playing" ? "Pause" : "Play"}
+          data-tip={playState === "playing" ? "Pause" : "Play"}
           onclick={() => invoke(playState === "playing" ? "pause" : "resume")}
           disabled={!song.path}
         >
           {#if playState === "playing"}<Pause size={16} fill="currentColor" />{:else}<Play size={16} fill="currentColor" />{/if}
         </button>
-        <button class="icon" aria-label="Next" onclick={() => send("next")} disabled={!song.canNext}
+        <button class="icon" aria-label="Next" data-tip="Next" onclick={() => send("next")} disabled={!song.canNext}
           ><SkipForward size={18} fill="currentColor" /></button
         >
         <button
@@ -128,7 +138,13 @@
           onclick={() => send("favorite")}><Heart size={16} fill={song.favorite ? "currentColor" : "none"} /></button
         >
       </div>
-      <button class="icon extra" class:on={song.repeat !== "off"} aria-label="Repeat: {song.repeat}" onclick={() => send("repeat")}>
+      <button
+        class="icon extra"
+        class:on={song.repeat !== "off"}
+        aria-label="Repeat: {song.repeat}"
+        data-tip="Repeat"
+        onclick={() => send("repeat")}
+      >
         {#if song.repeat === "one"}<Repeat1 size={16} />{:else}<Repeat size={16} />{/if}
       </button>
     </div>
@@ -174,10 +190,11 @@
         <input type="range" aria-label="Volume level" min="0" max="1" step="0.01" value={song.volume} oninput={(e) => emit("popout_volume", +e.currentTarget.value)} />
       {/if}
     </div>
+    <button class="icon small" aria-label="Minimize mini player" data-tip="Minimize" onclick={() => getCurrentWindow().minimize()}><Minus size={14} /></button>
     <button class="icon small" aria-label="Open main window" onclick={close}><Maximize2 size={14} /></button>
-    <button class="icon small" aria-label="Close popout player" onclick={close}><X size={14} /></button>
+    <button class="icon small" aria-label="Close mini player" onclick={close}><X size={14} /></button>
   </div>
-  <button class="icon grip" aria-label="Resize popout player" onpointerdown={() => getCurrentWindow().startResizeDragging("SouthEast")}><Grip size={12} /></button>
+  <button class="icon grip" aria-label="Resize mini player" onpointerdown={() => getCurrentWindow().startResizeDragging("SouthEast")}><Grip size={12} /></button>
 </main>
 
 <style>
@@ -274,6 +291,11 @@
   }
   .title {
     font-size: 14px;
+    font-weight: 500;
+  }
+  /* the idle title reads as a placeholder, not a song */
+  .title.idle {
+    color: var(--muted);
     font-weight: 500;
   }
   .artist {
@@ -434,6 +456,25 @@
     transition-delay: 0s;
   }
 
+  /* Tips: the two shortest shapes (Bar at 56-71px, and the tight strip above it) leave no room above a control,
+     so the label pins to the top edge instead, centred and small, where it fits; it never blocks a click. The play
+     button's hover scale would make it a containing block for a fixed child, so that one effect is off in these */
+  @media (max-height: 103px) {
+    :global(main [data-tip]::before) {
+      position: fixed;
+      top: 2px;
+      bottom: auto;
+      left: 50%;
+      right: auto;
+      padding: 1px 6px;
+      font-size: 11px;
+      line-height: 1.2;
+      transform: translateX(-50%);
+    }
+    .play:hover:not(:disabled) {
+      transform: none;
+    }
+  }
   /* Bar: the slimmest shape keeps only what you reach for */
   @media (max-height: 71px) {
     .artist,

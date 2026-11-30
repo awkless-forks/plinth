@@ -14,33 +14,36 @@
 
 <div class="progress">
   <span class="time">{player.track ? fmt(shownPos) : "—:—"}</span>
-  <input
-    class="seek"
-    type="range"
-    aria-label="Position"
-    aria-valuetext="{fmt(shownPos)} of {fmt(player.duration)}"
-    min="0"
-    max={player.duration}
-    step="0.5"
-    value={shownPos}
-    disabled={!player.track}
-    onpointerdown={() => {
-      scrubPos = player.pos;
-      scrubbing = true;
-      moved = false;
-    }}
-    onpointerup={() => {
-      if (!moved) scrubbing = false;
-    }}
-    oninput={(e) => {
-      scrubPos = +e.currentTarget.value;
-      moved = true;
-    }}
-    onchange={(e) => {
-      seek(+e.currentTarget.value);
-      scrubbing = false;
-    }}
-  />
+  <!-- a range input draws no pseudo-elements, so the tip hangs on this wrapper and shows while the slider is hovered or focused -->
+  <span class="bar" data-tip="Seek (←/→)">
+    <input
+      class="seek"
+      type="range"
+      aria-label="Position"
+      aria-valuetext="{fmt(shownPos)} of {fmt(player.duration)}"
+      min="0"
+      max={player.duration}
+      step="0.5"
+      value={shownPos}
+      disabled={!player.track}
+      onpointerdown={() => {
+        scrubPos = player.pos;
+        scrubbing = true;
+        moved = false;
+      }}
+      onpointerup={() => {
+        if (!moved) scrubbing = false;
+      }}
+      oninput={(e) => {
+        scrubPos = +e.currentTarget.value;
+        moved = true;
+      }}
+      onchange={(e) => {
+        seek(+e.currentTarget.value);
+        scrubbing = false;
+      }}
+    />
+  </span>
   <button class="time total" aria-label={showLeft ? "Show total time" : "Show time left"} disabled={!player.track} onclick={toggleTimeLeft}>
     {#if !player.track}—:—{:else if showLeft}-{fmt(Math.max(0, player.duration - shownPos))}{:else}{fmt(player.duration)}{/if}
   </button>
@@ -84,6 +87,11 @@
   }
   input[type="range"] {
     accent-color: var(--accent); /* the progress is data, so it carries the blue */
+  }
+  .bar {
+    display: flex;
+    flex: 1;
+    min-width: 0;
   }
   .seek {
     flex: 1;

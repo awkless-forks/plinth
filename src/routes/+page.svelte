@@ -8,7 +8,6 @@
   import Plus from "@lucide/svelte/icons/plus";
   import Search from "@lucide/svelte/icons/search";
   import Folder from "@lucide/svelte/icons/folder";
-  import LinkIcon from "@lucide/svelte/icons/link";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import Sun from "@lucide/svelte/icons/sun";
   import Moon from "@lucide/svelte/icons/moon";
@@ -18,13 +17,13 @@
   import { syncPopout } from "$lib/popout.svelte";
   import { trackMenu } from "$lib/menu";
   import Download from "$lib/Download.svelte";
+  import DownloadStatus from "$lib/DownloadStatus.svelte";
   import PlayerBar from "$lib/PlayerBar.svelte";
   import NowPlaying from "$lib/NowPlaying.svelte";
   import TrackTable from "$lib/TrackTable.svelte";
 
   syncPopout();
 
-  let showURL = $state(false);
   let nowPlaying = $state(false);
   let query = $state("");
   let searchEl = $state<HTMLInputElement>();
@@ -79,6 +78,13 @@
   });
   const tracksOf = (p: Playlist) => p.tracks.map((path) => byPath.get(path) ?? missing(path));
   const totalSecs = (ts: Track[]) => ts.reduce((s, t) => s + t.secs, 0);
+  // totals read as durations once they pass an hour: "30:55" for a short one, "2 h 10 min" for a library
+  const long = (secs: number) => {
+    if (secs < 3600) return fmt(secs);
+    const h = Math.floor(secs / 3600);
+    const m = Math.floor((secs % 3600) / 60);
+    return m ? `${h} h ${m} min` : `${h} h`;
+  };
   const albumCount = (ts: Track[]) => new Set(ts.map(albumKey).filter(Boolean)).size;
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
   let pl = $derived(sel?.kind === "playlist" ? playlists.playlists.find((p) => p.id === sel!.v) : undefined);
@@ -185,9 +191,16 @@
       />
       <kbd>⌘F</kbd>
     </label>
+    <Download />
     <div class="top-actions">
-      <button class="btn" aria-expanded={showURL} onclick={() => (showURL = !showURL)}><LinkIcon size={16} /> Add from URL</button>
-      <button class="icon" onclick={toggleTheme} aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}>
+      <button
+        class="icon"
+        onclick={toggleTheme}
+        aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+        data-tip="Switch theme"
+        data-tip-below
+        data-tip-end
+      >
         {#if theme === "dark"}<Sun size={16} />{:else}<Moon size={16} />{/if}
       </button>
     </div>
@@ -204,21 +217,21 @@
     {/each}
     <div class="group">
       <span>Your playlists</span>
-      <button class="icon small" onclick={newPlaylist} aria-label="New playlist"><Plus size={16} /></button>
+      <button class="icon small" onclick={newPlaylist} aria-label="New playlist" data-tip="New playlist"><Plus size={16} /></button>
     </div>
     {#each playlists.playlists as p (p.id)}
       <button class="nav" class:active={pl?.id === p.id && !nowPlaying} aria-current={pl?.id === p.id && !nowPlaying ? "page" : undefined} onclick={() => openPlaylist(p.id)}>
         <span class="cell">{p.name}</span>
       </button>
     {:else}
-      <p class="hint">No playlists yet</p>
+      <p class="hint">No playlists yet. Click + to make one.</p>
     {/each}
     {#if playlists.error}
       <p class="error" role="alert">{playlists.error}</p>
     {/if}
-    <button class="switcher" onclick={pick} title={library.folder ?? "Choose your music folder"}>
+    <button class="switcher" class:choose={!library.folder} onclick={pick} data-tip={library.folder ? `Change music folder (${library.folder})` : "Choose your music folder"}>
       <Folder size={16} />
-      <span class="cell">{folderName ?? "Choose folder"}</span>
+      <span class="cell">{folderName ?? "Choose music folder"}</span>
     </button>
   </nav>
 
@@ -226,7 +239,7 @@
     {#if nowPlaying}
       <NowPlaying onback={() => (nowPlaying = false)} onopen={openFromPlayer} />
     {:else}
-    <Download open={showURL} />
+    <DownloadStatus />
 
     {#if !library.folder}
       <div class="title-row">
@@ -241,8 +254,22 @@
         >
       </div>
       <section class="first-run">
-        <p>Choose the folder your music is in. Plinth reads it and never moves your files.</p>
-        <button class="btn primary" onclick={pick}><Folder size={16} /> Open folder</button>
+        <ol class="steps">
+          <li>
+            <span class="step-num" aria-hidden="true">1</span>
+            <span class="step-text">Choose your music folder</span>
+            <button class="btn primary" onclick={pick}><Folder size={16} /> Open folder</button>
+          </li>
+          <li>
+            <span class="step-num" aria-hidden="true">2</span>
+            <span class="step-text">Browse by Tracks, Albums, or Artists in the sidebar</span>
+          </li>
+          <li>
+            <span class="step-num" aria-hidden="true">3</span>
+            <span class="step-text">Paste a YouTube URL at the top to add more songs</span>
+          </li>
+        </ol>
+        <p class="reassure">Plinth reads that folder and never moves your files.</p>
       </section>
     {:else if pl || (sel && sel.kind !== "playlist" && !query)}
       {@const kind = pl ? "playlist" : sel!.kind}
@@ -275,7 +302,7 @@
           <p class="meta">
             {#if kind === "albums"}{sel!.v.split("\0")[0]} •{/if}
             {#if kind === "artists"}{plural(albumCount(headTracks), "album")} •{/if}
-            {plural(headTracks.length, "track")} • {fmt(totalSecs(headTracks))}
+            {plural(headTracks.length, "track")} • {long(totalSecs(headTracks))}
           </p>
         </div>
         <div class="actions">
@@ -294,7 +321,7 @@
           onmove={(from, to) => moveTrack(id, from, to)}
         />
       {:else}
-        <TrackTable tracks={visible} onmenu={menuFor} />
+        <TrackTable tracks={visible} onmenu={menuFor} albumView={kind === "albums"} />
       {/if}
     {:else if view === "tracks"}
       <div class="title-row">
@@ -303,7 +330,7 @@
           <p class="meta">
             {query
               ? `${visible.length} of ${plural(library.tracks.length, "track")} match “${query}”`
-              : `${plural(albums.length, "album")} • ${plural(library.tracks.length, "track")} • ${fmt(totalSecs(library.tracks))}`}
+              : `${plural(albums.length, "album")} • ${plural(library.tracks.length, "track")} • ${long(totalSecs(library.tracks))}`}
           </p>
         </div>
         <button class="btn primary" onclick={() => playAll(visible)} disabled={!visible.length}>Play</button>
@@ -328,7 +355,7 @@
         <button class="row" style:--cols="1fr 5rem 5rem" onclick={() => openPlaylist(p.id)}>
           <span class="cell id">{p.name}</span>
           <span class="num">{p.tracks.length}</span>
-          <span class="num">{fmt(totalSecs(tracksOf(p)))}</span>
+          <span class="num">{long(totalSecs(tracksOf(p)))}</span>
         </button>
       {:else}
         <p class="empty">No playlists yet. Make one with New playlist, or right-click a track.</p>
@@ -404,7 +431,6 @@
   .top {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: 16px;
     padding: 0 var(--pad);
   }
@@ -413,6 +439,7 @@
     align-items: center;
     gap: 8px;
     width: min(100%, 22rem);
+    min-width: 7rem; /* gives way to the URL form before the header can overflow */
     height: 36px;
     padding: 0 8px 0 14px;
     box-sizing: border-box;
@@ -443,10 +470,27 @@
     font-size: var(--fs-small);
     color: var(--muted);
   }
+  /* narrow windows: search, URL form and theme button share one row, so each gives up room instead of clipping */
+  @media (max-width: 900px) {
+    .top {
+      gap: 12px;
+    }
+    .search {
+      width: 9.5rem;
+      min-width: 0;
+    }
+    .top :global(form.yt) {
+      min-width: 10rem;
+    }
+    kbd {
+      display: none;
+    }
+  }
   .top-actions {
     display: flex;
     align-items: center;
     gap: 16px;
+    margin-left: auto;
     height: 100%;
   }
   /* the library folder is the app's scope, so it stays pinned to the foot of the sidebar */
@@ -466,6 +510,20 @@
   .switcher:focus-visible {
     outline: 2px solid var(--accent);
   }
+  /* before a folder is chosen this is the one thing to do, so it carries the accent */
+  .switcher.choose {
+    margin: 12px 0 0;
+    padding: 8px 10px;
+    border-radius: var(--radius-row);
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .switcher.choose:hover {
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+  }
 
   nav {
     display: flex;
@@ -483,37 +541,26 @@
     min-height: 32px;
     padding: 0 10px;
     border-radius: var(--radius-row);
-    color: light-dark(var(--muted), #bbb);
+    color: var(--muted);
     cursor: pointer;
   }
-  .nav:hover {
+  .nav:hover:not(.active) {
+    background: var(--surface);
     color: var(--text);
   }
-  /* library sections as boxed buttons, count on the right */
-  .lib {
-    margin-bottom: 4px;
-    min-height: 36px;
-    border: 1px solid var(--rule);
-    font-weight: 600;
-  }
+  /* library sections are plain rows too, with their count on the right */
   .count {
     margin-left: auto;
     color: var(--faint);
   }
-  /* active by brightness on dark, a grey pill on light */
+  /* one step of tone, one weight, and the section's icon is the only blue */
   .nav.active {
+    background: var(--raised);
     color: var(--text);
-    background: light-dark(var(--raised), transparent);
-    font-weight: 500;
-  }
-  .lib.active {
-    border-color: var(--accent);
-    background: var(--accent);
-    color: #fff;
     font-weight: 600;
   }
-  .lib.active .count {
-    color: inherit;
+  .lib.active :global(svg) {
+    color: var(--accent);
   }
   .nav:focus-visible {
     outline: 2px solid var(--accent);
@@ -545,26 +592,32 @@
     padding: 0 var(--pad) 40px;
     overflow: auto;
   }
+  /* title, summary and Play sit on the page itself; the table below is set apart by space, not a band.
+     the sides match the table row's own inset so the title and Play line up with the columns */
   .title-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-    margin-bottom: 12px;
-    padding: 10px 14px;
-    border-radius: var(--radius-row);
-    background: var(--raised);
+    min-height: 36px;
+    margin: 12px 0 16px;
+    padding: 0 20px 0 6px;
   }
-  /* name, then a short summary on the same line */
+  /* name, then a short summary on the same line; it drops under the name rather than clip */
   .title-row > div:first-child {
     display: flex;
     flex: 1;
+    flex-wrap: wrap;
     align-items: baseline;
-    gap: 16px;
+    column-gap: 16px;
+    row-gap: 4px;
     min-width: 0;
   }
   h1 {
-    font-size: var(--fs-title);
+    min-width: 0; /* a long playlist name ellipsizes instead of pushing Play out */
+    font-size: 24px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
     line-height: 1.3;
   }
   .meta {
@@ -577,7 +630,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    margin-bottom: 8px;
+    margin: 8px 0 0 6px;
     font-size: var(--fs-small);
     color: var(--muted);
     cursor: pointer;
@@ -596,26 +649,53 @@
     border: 1px solid var(--control);
     border-radius: 6px;
     background: var(--ground);
-    font-size: var(--fs-title);
+    font-size: 24px;
     font-weight: 600;
   }
   .actions {
     display: flex;
     gap: 8px;
   }
-  /* first run: the table keeps its frame, and the one action sits where the tracks will appear */
+  /* first run: the table keeps its frame, and the steps sit where the tracks will appear */
   .first-run {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 24px;
     margin-top: 8px;
     padding: 24px;
     border: 1px dashed var(--control);
     border-radius: var(--radius-row);
   }
-  .first-run p {
+  .steps {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
     margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .steps li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .steps .btn {
+    margin-left: auto;
+  }
+  .step-num {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--raised);
+    font-size: var(--fs-small);
     color: var(--muted);
+  }
+  .step-text {
+    color: var(--muted);
+  }
+  .reassure {
+    margin: 16px 0 0 34px; /* lines up with the step text */
+    font-size: var(--fs-small);
+    color: var(--faint);
   }
 </style>

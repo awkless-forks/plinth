@@ -40,7 +40,7 @@ Paste a video link in the header. Plinth strips the audio to an `.m4a`, saves it
 ![Stripping audio from a YouTube link](docs/media/youtube.gif)
 
 ### Playlists and smart playlists
-Make playlists by hand, with drag-to-reorder and a right-click menu. Or make a smart playlist from rules, for example *artist is X*, *year after 2010*, or *added in the last 30 days*. It updates by itself when the library changes.
+Make playlists by hand, with drag-to-reorder and a right-click menu. Or make a smart playlist from rules, for example *artist is X*, *year at least 2010*, or *added in the last 30 days*. It updates by itself when the library changes.
 
 ![Smart playlist editor](docs/media/smart-playlist.gif)
 
@@ -73,51 +73,54 @@ A small always-on-top player window, a full Now Playing screen, and light and da
 ## How it works
 
 ```mermaid
-flowchart TB
-  subgraph UI["Svelte 5 front end · web view"]
-    direction LR
-    views["Views<br/>Library · Playlists · Now Playing<br/>Tag + smart playlist editors"]
-    stores["Runes stores<br/>player · library · playlists · online"]
-    logic["Pure TypeScript, unit-tested<br/>queue · smart rules · selection · LRC"]
-    mini["Mini player<br/>2nd window"]
+%%{init: {"flowchart": {"nodeSpacing": 28, "rankSpacing": 90, "padding": 18, "wrappingWidth": 330}, "themeVariables": {"fontSize": "18px"}}}%%
+flowchart LR
+  subgraph UI["Svelte 5 front end (web view)"]
+    direction TB
+    views["<b>Views</b><br/>TrackTable · PlayerBar · QueuePopover<br/>NowPlaying + lyrics panel<br/>TagEditor · SmartEditor dialogs"]
+    stores["<b>Runes stores</b><br/>player: queue, history, shuffle, repeat<br/>library: tracks + folder<br/>playlists · online toggle · downloader"]
+    logic["<b>Pure TypeScript</b><br/>queue.ts · smart.ts · selection.ts<br/>lrc.ts · tags.ts<br/>61 unit tests with bun test"]
+    mini["<b>Mini player</b><br/>second window, always on top<br/>only asks main, owns no state"]
     views <--> stores
     stores --> logic
-    mini <-. "popout events" .-> stores
+    mini <-. "popout_state / popout_cmd" .-> stores
   end
 
-  subgraph RS["Rust back end · Tauri 2"]
-    direction LR
-    media["lib.rs<br/>OS media controls<br/>souvlaki"]
-    audio["player.rs<br/>audio thread · rodio<br/>gapless preload"]
-    scan["lib.rs<br/>scan + tag cache · lofty<br/>folder watcher · notify"]
-    dl["lib.rs<br/>YouTube import<br/>yt-dlp + ffmpeg"]
-    online["online.rs<br/>lyrics + cover art<br/>reqwest"]
+  subgraph RS["Rust back end (Tauri 2)"]
+    direction TB
+    audio["<b>player.rs · audio thread</b><br/>rodio decode + output<br/>gapless: next track staged 5 s early<br/><i>play · pause · seek · preload</i>"]
+    scan["<b>lib.rs · library</b><br/>scan + read tags with lofty<br/>tag cache, written via temp file<br/>folder watcher with notify<br/><i>scan_folder · cached_tracks · write_tags</i>"]
+    dl["<b>lib.rs · YouTube import</b><br/>yt-dlp + ffmpeg, installed on first use<br/>strips audio to .m4a<br/><i>download_audio</i>"]
+    online["<b>online.rs · lookups</b><br/>reqwest, retries on 503<br/>art only when the file has none<br/><i>fetch_lyrics · fetch_cover</i>"]
+    media["<b>lib.rs · OS integration</b><br/>souvlaki media controls<br/>playlists JSON · mini player window<br/><i>set_now_playing · save_playlists</i>"]
   end
 
   subgraph DISK["On disk"]
-    direction LR
-    music[("Music folder")]
-    appdata[("App data<br/>tag cache · playlists<br/>lyrics + art cache")]
+    direction TB
+    music[("<b>Music folder</b><br/>mp3 · m4a · flac · …")]
+    appdata[("<b>App data</b><br/>tags-v3.json cache<br/>playlists.json<br/>lyrics/ + covers/ cache")]
   end
 
-  subgraph NET["Network · optional, can be switched off"]
-    direction LR
+  subgraph NET["Network: optional, one switch turns it off"]
+    direction TB
     yt(["YouTube"])
-    lrclib(["LRCLIB"])
+    lrclib(["LRCLIB<br/>synced lyrics"])
     mb(["MusicBrainz +<br/>Cover Art Archive"])
   end
 
-  UI == "invoke · Tauri commands" ==> RS
-  RS -. "events · position, track_changed,<br/>library_changed, media_key" .-> UI
+  UI == "invoke: Tauri commands" ==> RS
+  RS -. "events: position · track_changed · track_ended<br/>library_changed · media_key · download_progress" .-> UI
 
-  audio -- decode --> music
-  scan <--> music
+  audio -- "decode" --> music
+  scan <-- "read tags · watch · write tags" --> music
   scan --> appdata
-  online --> appdata
-  dl -- "saves .m4a" --> music
+  online -- "cache" --> appdata
+  dl -- "save .m4a" --> music
+  dl --> yt
   online --> lrclib
   online --> mb
-  dl --> yt
+
+  classDef default font-size:16px
 ```
 
 Some decisions:

@@ -1,24 +1,133 @@
 # Plinth
 
-Offline desktop audio player.
+**An offline desktop music player for your own files. It can also pull audio from a YouTube link into your library.**
 
-Main programming langauges: Tauri 2 + SvelteKit + Rust (rodio/symphonia).
-Target platforms macOS + Linux.
+[![Check code quality](https://github.com/christufur/plinth/actions/workflows/quality-check.yaml/badge.svg)](https://github.com/christufur/plinth/actions/workflows/quality-check.yaml)
+![Tauri 2](https://img.shields.io/badge/Tauri-2-24C8DB)
+![SvelteKit](https://img.shields.io/badge/SvelteKit-Svelte_5-FF3E00)
+![Rust](https://img.shields.io/badge/Rust-rodio%20%C2%B7%20lofty-000000)
+![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 
-## Installation
+![Plinth library view](docs/media/hero.png)
 
-You will need to install [bun][bun-install] and [rust][rust-install]. Once you
-have those programming language environments installed, you can build the
-application by running the following commands:
+## Overview
 
-```sh
-bun install
-bun run tauri dev
+Streaming apps rent you music. Local players often feel old. Plinth is a fast, modern player for the music files you already own. It works with no network, starts up from a cache in a moment, and sees new files as you add them. Any online feature (lyrics, cover art, YouTube import) is optional, and it never changes a file unless you tell it to.
+
+We built it as a team over one semester. The design started in Figma, and we changed it after **three rounds of user studies** (the last one had 7 participants in 5 sessions). Each round gave us a list of fixes, and each fix went in as its own pull request.
+
+**Stack:** Tauri 2 (Rust back end, web front end) · SvelteKit with Svelte 5 runes · TypeScript · rodio for playback · lofty for tags · yt-dlp for YouTube audio · souvlaki for OS media controls
+
+## Demo
+
+https://github.com/user-attachments/assets/REPLACE-WITH-DEMO-VIDEO
+
+## Features
+
+### Library that keeps up with your folder
+Choose a music folder, and Plinth reads the tags into a cache. The next launch opens the library from that cache right away, and a file watcher picks up added, removed or changed files. You can browse by Tracks, Albums, Artists and Playlists, and move through any list with the keyboard alone.
+
+![Browsing the library](docs/media/library.gif)
+
+### Playback
+Gapless playback, so live albums and DJ mixes do not stop between tracks. You also get a play queue you can reorder, shuffle, repeat (all or one), favorites, and the hardware media keys with OS now-playing controls (macOS Now Playing, Linux MPRIS, Windows).
+
+![Queue and gapless playback](docs/media/playback.gif)
+
+### YouTube audio to your library
+Paste a video link in the header. Plinth strips the audio to an `.m4a`, saves it to your music folder, tidies the title, and shows where it saved the file.
+
+![Stripping audio from a YouTube link](docs/media/youtube.gif)
+
+### Playlists and smart playlists
+Make playlists by hand, with drag-to-reorder and a right-click menu. Or make a smart playlist from rules, for example *artist is X*, *year after 2010*, or *added in the last 30 days*. It updates by itself when the library changes.
+
+![Smart playlist editor](docs/media/smart-playlist.gif)
+
+### Tag editor, lyrics and cover art
+Edit title, artist, album, year, track and disc from the app. One click cleans up YouTube-style titles ("(Official Video)", "[4K]"). Synced lyrics (from LRCLIB) highlight on the Now Playing screen, and a click on a line seeks to it. Missing album art comes from MusicBrainz and the Cover Art Archive. Both are cached, and you can switch all online lookups off.
+
+![Now Playing with synced lyrics](docs/media/now-playing.gif)
+
+### Mini player and themes
+A small always-on-top player window, a full Now Playing screen, and light and dark themes.
+
+| Dark | Light | Mini player |
+|---|---|---|
+| ![Dark theme](docs/media/dark.png) | ![Light theme](docs/media/light.png) | ![Mini player](docs/media/mini-player.png) |
+
+### Keyboard shortcuts
+| Key | Action |
+|---|---|
+| Space | Play / pause |
+| N / P | Next / previous track |
+| S / R | Shuffle / repeat |
+| M | Mute |
+| ← / → | Seek |
+| Shift + ↑ / ↓ | Volume |
+| ↑ / ↓, Home / End, Enter | Move through a track list, play the selected track |
+| ⌘/Ctrl + 1–5 | Tracks, Albums, Artists, Playlists, Now Playing |
+
+## How it works
+
+```
+┌──────────────────────── SvelteKit front end ─────────────────────────┐
+│  Library · Queue · Playlists · Tag editor · Now Playing · Mini player │
+│  State in Svelte 5 runes (*.svelte.ts), pure logic unit-tested in TS  │
+└───────────────────────────────┬───────────────────────────────────────┘
+                     Tauri commands ↓   ↑ events
+┌───────────────────────────────┴──── Rust back end ────────────────────┐
+│  player.rs   audio thread (rodio), gapless preload, OS media controls │
+│  lib.rs      folder scan + tag cache (lofty), file watcher, YouTube   │
+│  online.rs   lyrics + cover art lookups with an on-disk cache         │
+└───────────────────────────────────────────────────────────────────────┘
 ```
 
-## Usage
+Some decisions:
+- **Audio is decoded in Rust, not in the web view.** A dedicated audio thread owns the rodio player. The next track is appended to it a few seconds before the current one ends, so no gap of silence falls between them.
+- **Start from the cache, then check the disk.** The tag cache is written through a temp file, so a crash cannot corrupt it.
+- **Online data never writes a file by itself.** Fetched lyrics and art stay in the app's data folder until you choose "Save into file" in the tag editor.
 
-TODO
+## Team and distribution of labor
 
-[bun-install]: https://bun.com/docs/installation
-[rust-install]: https://rust-lang.org/tools/install/
+| Member | Main contributions |
+|---|---|
+| **Christopher Meraz** ([@christufur](https://github.com/christufur)) | Project lead. Library and metadata view, persistent play queue, playlists and smart playlists, player bar, Figma-to-app restyle, mini player, Now Playing screen, gapless playback, media keys, tag editor, lyrics and cover art, folder watcher, fixes from the user studies |
+| **Jason Pena** ([@awkless](https://github.com/awkless)) | YouTube audio stripping back end (yt-dlp), CI workflow for macOS, Linux and Windows, installation docs |
+| **Josh** ([@joshmordi](https://github.com/joshmordi)) | Front page wireframe layout (sidebar, list header, player bar), light/dark theme switch, survey 3 UI changes (YouTube styling, tooltips, library labels) |
+
+All work went through pull requests, with review and CI on each one. See the [closed PRs](https://github.com/christufur/plinth/pulls?q=is%3Apr+is%3Aclosed) for the history.
+
+## Get started
+
+### Prerequisites
+- [Bun](https://bun.com/docs/installation)
+- [Rust](https://rust-lang.org/tools/install/) (stable)
+- Nothing else for YouTube import: Plinth downloads yt-dlp and ffmpeg into its app data the first time you use it
+- **Linux only:** the WebKit and audio libraries
+
+  ```sh
+  sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev patchelf
+  ```
+
+### Run it
+```sh
+git clone https://github.com/christufur/plinth.git
+cd plinth
+bun install
+bun run tauri dev      # dev build with hot reload
+bun run tauri build    # release installer in src-tauri/target/release/bundle
+```
+
+### Test it
+```sh
+bun run check                       # Svelte + TypeScript type check
+bun test                            # front-end unit tests (queue, selection, smart rules, tags, lyrics)
+cd src-tauri && cargo test          # Rust tests
+```
+
+CI runs all three on macOS, Linux and Windows for each pull request.
+
+## License
+
+MIT, as set in `package.json`.

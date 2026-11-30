@@ -241,7 +241,7 @@
         class="icon"
         onclick={toggleOnline}
         aria-pressed={online.enabled}
-        aria-label={online.enabled ? "Online lookups on" : "Online lookups off"}
+        aria-label="Online lookups"
         data-tip={online.enabled ? "Online lookups on" : "Online lookups off"}
         data-tip-below
         data-tip-end

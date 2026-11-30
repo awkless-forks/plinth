@@ -71,13 +71,13 @@
     padding: 0 12px;
     border: none;
     border-radius: 999px;
-    background: var(--yt);
-    color: var(--on-yt);
+    background: var(--primary); /* the action stays the app's own filled button; the red only names the box */
+    color: var(--on-primary);
     font-weight: 600;
     cursor: pointer;
   }
   .yt button:focus-visible {
-    outline: 2px solid var(--yt);
+    outline: 2px solid var(--text);
     outline-offset: 2px;
   }
   /* the label word needs the most room, so it goes first: below this the header also holds the

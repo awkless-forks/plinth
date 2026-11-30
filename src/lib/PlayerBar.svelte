@@ -264,7 +264,9 @@
      4rem here so a shrinking window reaches the narrow band without ever going under the three minimums. */
   @media (max-width: 1200px) {
     footer {
-      grid-template-columns: minmax(12rem, 1.4fr) minmax(18rem, 34rem) minmax(max-content, 1fr);
+      /* the centre's max is a share, not 34rem: a fixed max grows to its limit before any fr column gets
+         room, which left the title column at its 12rem floor and squeezed the title to a sliver */
+      grid-template-columns: minmax(12rem, 1fr) minmax(18rem, 1fr) minmax(max-content, 1fr);
     }
   }
   /* narrow windows (the app's minimum is 720px). The three minimums plus spacing fit in the window:

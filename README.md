@@ -10,8 +10,6 @@
 
 ![Plinth library view](docs/media/hero.png)
 
-<sub>Screens show a demo library of made-up artists.</sub>
-
 ## Overview
 
 Streaming apps rent you music. Local players often feel old. Plinth is a fast, modern player for the music files you already own. It works with no network, starts up from a cache in a moment, and sees new files as you add them. Any online feature (lyrics, cover art, YouTube import) is optional, and it never changes a file unless you tell it to.

@@ -297,10 +297,7 @@
     {/if}
     <button class="switcher" class:choose={!library.folder} onclick={pick} data-tip={library.folder ? `Change music folder (${library.folder})` : "Choose your music folder"}>
       <Folder size={16} />
-      <span class="folder">
-        <span class="folder-label">{library.folder ? "Music folder · change" : "Music folder"}</span>
-        <span class="cell">{folderName ?? "Choose music folder"}</span>
-      </span>
+      <span class="cell">{folderName ?? "Choose music folder"}</span>
     </button>
   </nav>
 
@@ -602,15 +599,6 @@
   }
   .switcher:hover {
     color: var(--text);
-  }
-  .folder {
-    display: grid;
-    min-width: 0;
-  }
-  .folder-label {
-    font-size: var(--fs-small);
-    font-weight: 400;
-    color: var(--faint);
   }
   .switcher:focus-visible {
     outline: 2px solid var(--accent);

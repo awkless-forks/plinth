@@ -32,8 +32,11 @@ export async function load(dir: string) {
   const scanned = await invoke<Track[]>("scan_folder", { path: dir });
   if (library.folder === dir) library.tracks = scanned;
 }
-// Rust rescans when the folder changes on disk; the player works off paths, so swapping is enough
-listen<Track[]>("library_changed", (e) => (library.tracks = e.payload));
+// Rust rescans when the folder changes on disk; the player works off paths, so swapping is enough.
+// A scan of the folder the user just left can land after the switch, so only this folder's counts.
+listen<{ root: string; tracks: Track[] }>("library_changed", (e) => {
+  if (e.payload.root === library.folder) library.tracks = e.payload.tracks;
+});
 export async function pick() {
   const dir = await open({ directory: true });
   if (dir) load(dir);

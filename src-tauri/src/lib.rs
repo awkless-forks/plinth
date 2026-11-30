@@ -390,6 +390,14 @@ struct Watch(Mutex<Option<Debouncer<RecommendedWatcher>>>);
 // ~1s of quiet, so a file copy or a yt-dlp download rescans once, not per chunk
 const WATCH_DEBOUNCE: Duration = Duration::from_secs(1);
 
+/// The watcher's event: the folder it scanned along with its tracks. A scan of the folder the user
+/// just switched away from can finish last, and the frontend must be able to tell it apart.
+#[derive(serde::Serialize, Clone)]
+struct LibraryChanged {
+    root: String,
+    tracks: Vec<Track>,
+}
+
 fn watch(app: &AppHandle, root: PathBuf, cache: PathBuf) -> Result<(), String> {
     let (emit_app, scan_root, scan_cache) = (app.clone(), root.clone(), cache);
     let mut debouncer = new_debouncer(WATCH_DEBOUNCE, move |res: DebounceEventResult| {
@@ -407,7 +415,9 @@ fn watch(app: &AppHandle, root: PathBuf, cache: PathBuf) -> Result<(), String> {
         }
         let (app, root, cache) = (emit_app.clone(), scan_root.clone(), scan_cache.clone());
         tauri::async_runtime::spawn_blocking(move || {
-            let _ = app.emit("library_changed", scan(&[root], Some(&cache)));
+            let tracks = scan(&[root.clone()], Some(&cache));
+            let root = root.to_string_lossy().into_owned();
+            let _ = app.emit("library_changed", LibraryChanged { root, tracks });
         });
     })
     .map_err(|e| e.to_string())?;
@@ -458,6 +468,16 @@ fn stamp(p: &Path) -> (Option<std::fs::Metadata>, (u64, u64)) {
     (m, (mtime, size))
 }
 
+/// Writes a cache file through a temp beside it, then renames over it: two scans writing at once, or
+/// one that dies midway, leave the previous file whole rather than half of two.
+fn write_atomic(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp = file.with_extension(format!("{n}.tmp"));
+    std::fs::write(&tmp, bytes)?;
+    std::fs::rename(&tmp, file)
+}
+
 fn scan(roots: &[PathBuf], cache_file: Option<&Path>) -> Vec<Track> {
     let mut files = Vec::new();
     for r in roots {
@@ -486,7 +506,7 @@ fn scan(roots: &[PathBuf], cache_file: Option<&Path>) -> Vec<Track> {
         out.push(t);
     }
     if let (Some(f), Ok(b)) = (cache_file, serde_json::to_vec(&fresh)) {
-        let _ = std::fs::write(f, b);
+        let _ = write_atomic(f, &b); // a second scan may be writing too: never half a file
     }
 
     sort_tracks(&mut out);
@@ -1039,6 +1059,20 @@ mod tests {
         scan(&[dir.clone()], Some(&cf));
         let c: Cache = serde_json::from_slice(&std::fs::read(&cf).unwrap()).unwrap();
         assert!(!c.contains_key(&b.to_string_lossy().into_owned()));
+    }
+
+    #[test]
+    fn cache_writes_land_whole() {
+        let dir = std::env::temp_dir().join("plinth_atomic_cache_test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("tags.json");
+        write_atomic(&f, b"one").unwrap();
+        write_atomic(&f, b"two").unwrap();
+        assert_eq!(std::fs::read(&f).unwrap(), b"two");
+        // the temp alongside it is renamed away, not left behind
+        let leftovers: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name()).collect();
+        assert_eq!(leftovers, vec![std::ffi::OsString::from("tags.json")]);
     }
 
     #[test]

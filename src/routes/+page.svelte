@@ -254,6 +254,7 @@
         class:active={view === v && !pl && !nowPlaying}
         aria-current={view === v && !pl && !nowPlaying ? "page" : undefined}
         data-tip={`${label} (${viewKey(v)})`}
+        data-tip-below
         onclick={() => go(v)}
       >
         <Icon size={16} />

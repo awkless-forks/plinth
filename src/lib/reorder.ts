@@ -16,7 +16,10 @@ export const reorder: Action<HTMLElement, Params> = (handle, params) => {
     p.onmove(p.index, to);
     // rows are keyed by index, so focus would stay on the old slot; follow the moved item
     requestAnimationFrame(() =>
-      list?.querySelectorAll<HTMLElement>("[data-item]")[to]?.querySelector<HTMLElement>(".handle")?.focus(),
+      // by the number it carries, not its place: a long list only renders the rows near the screen
+      (list?.querySelector<HTMLElement>(`[data-item="${to}"]`) ?? list?.querySelectorAll<HTMLElement>("[data-item]")[to])
+        ?.querySelector<HTMLElement>(".handle")
+        ?.focus(),
     );
   }
   function down(e: PointerEvent) {

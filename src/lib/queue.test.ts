@@ -1,6 +1,6 @@
 // @ts-expect-error bun's built-in test module; run with `bun test src/lib` (no @types/bun installed)
 import { describe, expect, test } from "bun:test";
-import { backStep, moveItem, shuffleAfter, shuffleFrom, stepBack, stepUp } from "./queue";
+import { backStep, moveItem, nextStep, nextTrack, shuffleAfter, shuffleFrom, stepBack, stepUp } from "./queue";
 
 test("moveItem keeps the playing track current", () => {
   const q = ["a", "b", "c", "d", "e"]; // "c" playing, at = 2
@@ -61,6 +61,22 @@ describe("stepBack", () => {
   });
 });
 
+describe("nextStep", () => {
+  test("repeat one replays only when the track ran out", () => {
+    expect(nextStep(1, 3, "one", true, true)).toBe("same");
+    expect(nextStep(0, 3, "one", false, true)).toBe("list");
+  });
+  test("the queue plays before the list", () => {
+    expect(nextStep(2, 3, "off", true, true)).toBe("queue");
+  });
+  test("the end of the list stops, or wraps with repeat all", () => {
+    expect(nextStep(0, 0, "off", true, true)).toBe(null);
+    expect(nextStep(0, 0, "all", true, true)).toBe("wrap");
+    expect(nextStep(0, 0, "all", true, false)).toBe(null);
+    expect(nextStep(0, 0, "one", false, true)).toBe(null);
+  });
+});
+
 describe("backStep", () => {
   test("a song clicked in a list goes up the list", () => {
     expect(backStep(0, 0, 1, false)).toBe("list"); // x y z, played y
@@ -84,4 +100,23 @@ test("stepUp puts queued tracks back where they played", () => {
   const list = { context: ["x", "y", "z"], at: 1, queue: ["a", "b", "new"] };
   expect(stepUp(list, 2)).toEqual({ context: ["x", "y", "a", "b", "z"], at: 0, queue: ["new"] });
   expect(stepUp(list, 0)).toEqual({ context: ["x", "y", "z"], at: 0, queue: ["a", "b", "new"] });
+});
+
+describe("nextTrack", () => {
+  const list = { context: ["a", "b", "c"], at: 0, queue: ["x", "y"], track: "a" };
+  test("the queue plays before the list, and is not touched", () => {
+    expect(nextTrack(list, "off")).toEqual({ step: "queue", path: "x" });
+    expect(list).toEqual({ context: ["a", "b", "c"], at: 0, queue: ["x", "y"], track: "a" });
+  });
+  test("then the list goes on, and wraps with repeat all", () => {
+    expect(nextTrack({ context: ["a", "b", "c"], at: 1, queue: [], track: "b" }, "off")).toEqual({ step: "list", path: "c" });
+    expect(nextTrack({ context: ["a", "b", "c"], at: 2, queue: [], track: "c" }, "all")).toEqual({ step: "wrap", path: "a" });
+  });
+  test("the end of the list with repeat off has nothing to preload", () => {
+    expect(nextTrack({ context: ["a", "b"], at: 1, queue: [], track: "b" }, "off")).toBe(null);
+    expect(nextTrack({ context: [], at: -1, queue: [], track: null }, "all")).toBe(null);
+  });
+  test("repeat one loops the playing track", () => {
+    expect(nextTrack({ context: ["a", "b"], at: 0, queue: ["x"], track: "a" }, "one")).toEqual({ step: "same", path: "a" });
+  });
 });

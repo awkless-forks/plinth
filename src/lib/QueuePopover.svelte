@@ -11,6 +11,7 @@
     moveInQueue,
     moveInContext,
     clearQueue,
+    clearHistory,
     toggleShuffle,
     undoQueue,
   } from "$lib/player.svelte";
@@ -25,6 +26,7 @@
   let rest = $derived(player.context.slice(player.at + 1)); // what plays after the queue is empty
   // absolute context index of row k in the "next from" list
   const abs = (k: number) => player.at + 1 + k;
+  const SHOWN = 100; // "play all" on a big library queues thousands; only the first ones matter here
 
   function saveAsPlaylist() {
     const id = add();
@@ -53,7 +55,7 @@
   <!-- opens scrolled to the current track: scroll up for history, down for what's next -->
   <div class="lists">
     {#if player.history.length}
-      <h3>Recently played</h3>
+      <h3 class="with-action">Recently played <button class="link" onclick={clearHistory}>Clear</button></h3>
       <ol>
         {#each player.history as path, k (k)}
           <li><button class="track past" onclick={() => replay(path)}><span class="cell">{title(path)}</span></button></li>
@@ -81,7 +83,7 @@
       <h3>Next in queue</h3>
       <!-- keyed by index: the same song can be queued twice -->
       <ol>
-        {#each player.queue as path, k (k)}
+        {#each player.queue.slice(0, SHOWN) as path, k (k)}
           <li data-item>
             <button
               class="handle"
@@ -93,12 +95,13 @@
           </li>
         {/each}
       </ol>
+      {#if player.queue.length > SHOWN}<p class="empty">+{player.queue.length - SHOWN} more</p>{/if}
     {/if}
 
     {#if rest.length}
       <h3>Next from list</h3>
       <ol>
-        {#each rest as path, k (k)}
+        {#each rest.slice(0, SHOWN) as path, k (k)}
           <li data-item>
             <button
               class="handle"
@@ -110,10 +113,14 @@
           </li>
         {/each}
       </ol>
+      {#if rest.length > SHOWN}<p class="empty">+{rest.length - SHOWN} more</p>{/if}
     {/if}
 
     {#if !player.queue.length && !rest.length}
-      <p class="empty">Nothing up next. Right-click a track and choose Add to queue.</p>
+      <p class="empty">
+        Nothing up next.
+        <span class="hint">Play a song from a list to fill the queue, or right-click a track → Add to queue.</span>
+      </p>
     {/if}
   </div>
 
@@ -158,6 +165,11 @@
   .past {
     padding-left: 2rem;
     color: var(--faint);
+  }
+  .with-action {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
   }
   h3 {
     margin: 16px 12px 4px;
@@ -214,6 +226,13 @@
   .empty {
     padding: 8px 12px;
     color: var(--muted);
+  }
+  /* the second line only explains how the queue fills, so it sits back from "Nothing up next." */
+  .hint {
+    display: block;
+    margin-top: 4px;
+    color: var(--faint);
+    font-size: var(--fs-small);
   }
   footer {
     display: flex;
